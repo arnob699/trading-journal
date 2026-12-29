@@ -2,7 +2,82 @@
 
 -- ============================================================
 -- 1. Profile Active Frame (Must Be Unlocked in user_badges)
+--    + Refresh JWT role helper & account guard for Supabase compatibility
 -- ============================================================
+CREATE OR REPLACE FUNCTION public.caller_jwt_role()
+RETURNS text
+LANGUAGE plpgsql
+STABLE
+AS $$
+DECLARE
+  v_role text := NULLIF(current_setting('request.jwt.claim.role', true), '');
+  v_claims_raw text := NULLIF(current_setting('request.jwt.claims', true), '');
+BEGIN
+  IF v_role IS NOT NULL THEN
+    RETURN v_role;
+  END IF;
+  IF v_claims_raw IS NOT NULL THEN
+    BEGIN
+      v_role := NULLIF((v_claims_raw::jsonb ->> 'role'), '');
+      IF v_role IS NOT NULL THEN
+        RETURN v_role;
+      END IF;
+    EXCEPTION WHEN OTHERS THEN
+      NULL;
+    END;
+  END IF;
+  IF current_user IN ('authenticated', 'anon', 'service_role') THEN
+    RETURN current_user::text;
+  END IF;
+  RETURN '';
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.guard_accounts()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_jwt_role text := public.caller_jwt_role();
+  v_breach_verified text := COALESCE(current_setting('app.breach_verified', true), '');
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.is_breached = true OR NEW.breached_at IS NOT NULL THEN
+      RAISE EXCEPTION 'New accounts cannot start as breached';
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  IF TG_OP = 'UPDATE' THEN
+    IF OLD.is_breached = true THEN
+      IF NEW.is_breached IS DISTINCT FROM OLD.is_breached
+         OR NEW.breached_at IS DISTINCT FROM OLD.breached_at THEN
+        RAISE EXCEPTION 'Account breach is permanent and cannot be reversed';
+      END IF;
+    END IF;
+
+    IF OLD.is_breached = false AND NEW.is_breached = true THEN
+      IF v_jwt_role IN ('authenticated', 'anon') AND v_breach_verified <> 'true' THEN
+        RAISE EXCEPTION 'Password re-verification is required to mark an account as breached';
+      END IF;
+      NEW.breached_at := COALESCE(NEW.breached_at, now());
+    END IF;
+
+    NEW.updated_at := now();
+    RETURN NEW;
+  END IF;
+
+  IF TG_OP = 'DELETE' THEN
+    IF EXISTS (SELECT 1 FROM public.trade_accounts WHERE account_id = OLD.id) THEN
+      RAISE EXCEPTION 'Accounts with trades cannot be deleted';
+    END IF;
+    RETURN OLD;
+  END IF;
+
+  RETURN NULL;
+END;
+$$;
+
 ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS active_frame_code text;
 
@@ -11,7 +86,7 @@ RETURNS trigger
 LANGUAGE plpgsql
 AS $$
 DECLARE
-  v_jwt_role text := COALESCE(current_setting('request.jwt.claim.role', true), '');
+  v_jwt_role text := public.caller_jwt_role();
   v_caller_admin boolean := public.is_admin(auth.uid());
 BEGIN
   -- Admin role can ONLY be assigned directly in the database (never via client API or signup)
@@ -306,7 +381,7 @@ RETURNS trigger
 LANGUAGE plpgsql
 AS $$
 DECLARE
-  v_jwt_role text := COALESCE(current_setting('request.jwt.claim.role', true), '');
+  v_jwt_role text := public.caller_jwt_role();
   v_recent_count integer;
   v_muted_until timestamptz;
 BEGIN

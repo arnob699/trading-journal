@@ -188,7 +188,7 @@ AS $$
     AND (
       public.is_admin(auth.uid())
       OR (
-        COALESCE(current_setting('request.jwt.claim.role', true), '') IN ('service_role', '')
+        public.caller_jwt_role() IN ('service_role', '')
         AND public.is_admin(NULLIF(current_setting('app.admin_override_uid', true), '')::uuid)
       )
     );

@@ -181,7 +181,7 @@ DECLARE
   v_jan4 date;
   v_week1_mon date;
 BEGIN
-  IF v_caller IS NULL AND COALESCE(current_setting('request.jwt.claim.role', true), '') <> 'service_role' THEN
+  IF v_caller IS NULL AND public.caller_jwt_role() <> 'service_role' THEN
     RAISE EXCEPTION 'Unauthorized';
   END IF;
   IF v_caller IS NOT NULL AND public.is_user_banned(v_caller) THEN
