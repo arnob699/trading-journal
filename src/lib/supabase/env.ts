@@ -1,14 +1,41 @@
-export function getSupabasePublicEnv() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+function stripQuotesAndSpaces(val: string): string {
+  const trimmed = val.trim();
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
 
-  if (!url || !anonKey) {
+/**
+ * Normalizes NEXT_PUBLIC_SUPABASE_URL to its root origin (`https://<ref>.supabase.co`),
+ * automatically stripping accidental `/rest/v1/` or other path suffixes pasted from Data API settings.
+ */
+export function normalizeSupabaseUrl(raw: string): string {
+  const cleaned = stripQuotesAndSpaces(raw);
+  try {
+    return new URL(cleaned).origin;
+  } catch {
+    return cleaned.replace(/\/+$/, "");
+  }
+}
+
+export function getSupabasePublicEnv() {
+  const rawUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const rawAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  if (!rawUrl || !rawAnonKey) {
     throw new Error(
       "Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY in environment variables."
     );
   }
 
-  return { url, anonKey };
+  return {
+    url: normalizeSupabaseUrl(rawUrl),
+    anonKey: stripQuotesAndSpaces(rawAnonKey),
+  };
 }
 
 export function isSupabaseConfigured(): boolean {
@@ -25,5 +52,5 @@ export function getSupabaseServiceRoleKey(): string {
       "Missing SUPABASE_SERVICE_ROLE_KEY in environment variables."
     );
   }
-  return key;
+  return stripQuotesAndSpaces(key);
 }

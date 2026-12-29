@@ -18,6 +18,7 @@ import {
   computeOverallSummary,
 } from "@/lib/accounts/estimates";
 import type { AccountWithEstimates } from "@/lib/types/database";
+import { normalizeSupabaseUrl, getSupabasePublicEnv } from "@/lib/supabase/env";
 
 describe("Asia/Dhaka time & lock boundaries", () => {
   it("maps UTC timestamps accurately to Asia/Dhaka date and parts", () => {
@@ -221,5 +222,27 @@ describe("Database migration invariants", () => {
     expect(migration3).toContain(
       "GRANT EXECUTE ON FUNCTION public.mark_account_breached_verified(uuid, uuid) TO service_role;"
     );
+  });
+
+  it("normalizes Supabase URLs pasted with /rest/v1/ or quotes to clean origin", () => {
+    expect(normalizeSupabaseUrl("https://abcxyz.supabase.co/rest/v1/")).toBe(
+      "https://abcxyz.supabase.co"
+    );
+    expect(normalizeSupabaseUrl('  "https://abcxyz.supabase.co/"  ')).toBe(
+      "https://abcxyz.supabase.co"
+    );
+
+    const prevUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const prevKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    try {
+      process.env.NEXT_PUBLIC_SUPABASE_URL = "https://demo.supabase.co/rest/v1/";
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = " sb_publishable_123 ";
+      const env = getSupabasePublicEnv();
+      expect(env.url).toBe("https://demo.supabase.co");
+      expect(env.anonKey).toBe("sb_publishable_123");
+    } finally {
+      process.env.NEXT_PUBLIC_SUPABASE_URL = prevUrl;
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = prevKey;
+    }
   });
 });
