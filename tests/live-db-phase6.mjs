@@ -78,6 +78,13 @@ async function main() {
     const userB = await createTrader("p6b");
     const userC = await createTrader("p6c");
 
+    const { data: profRow } = await admin
+      .from("profiles")
+      .select("created_at")
+      .eq("id", userA.id)
+      .single();
+    const serverNowMs = Date.parse(profRow.created_at);
+
     // 1. Verify client/API cannot assign role = 'admin'
     const selfPromote = await userA.client
       .from("profiles")
@@ -95,7 +102,7 @@ async function main() {
     );
 
     // 2. Non-friends cannot insert direct messages
-    const futureIso = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+    const futureIso = new Date(serverNowMs + 7 * 24 * 60 * 60 * 1000).toISOString();
     const nonFriendMsg = await userA.client.from("direct_messages").insert({
       sender_id: userA.id,
       recipient_id: userB.id,
@@ -153,7 +160,7 @@ async function main() {
     const cImg = await userC.client.storage.from("chat-images").download(expiredPath);
     assert.ok(cImg.error || !cImg.data, "3rd user must not download private chat image");
 
-    const pastIso = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const pastIso = new Date(serverNowMs - 60 * 60 * 1000).toISOString();
     const expiredInsert = await admin
       .from("direct_messages")
       .insert({
@@ -170,7 +177,7 @@ async function main() {
     // Cleanup job deletes expired row and returns its Storage image path
     const { data: cleanupData, error: cleanupErr } = await admin.rpc(
       "run_chat_cleanup_job",
-      { p_now: new Date().toISOString() }
+      { p_now: new Date(serverNowMs + 60 * 1000).toISOString() }
     );
     assert.ifError(cleanupErr);
     assert.ok(
@@ -201,7 +208,7 @@ async function main() {
       .from("profiles")
       .update({
         is_banned: true,
-        banned_at: new Date().toISOString(),
+        banned_at: new Date(serverNowMs).toISOString(),
         ban_reason: "Live integration ban test",
       })
       .eq("id", userB.id);

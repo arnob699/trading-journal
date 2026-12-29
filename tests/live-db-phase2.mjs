@@ -98,8 +98,15 @@ async function main() {
       .select("*")
       .single();
 
+    const { data: profRow } = await admin
+      .from("profiles")
+      .select("created_at")
+      .eq("id", userId)
+      .single();
+    const serverNowMs = Date.parse(profRow.created_at);
+
     // Test No Strategy forces has_defined_edge = false and is_rule_violation = true
-    const nowIso = new Date().toISOString();
+    const nowIso = new Date(serverNowMs - 10 * 1000).toISOString();
     const { data: trade, error: tErr } = await client
       .from("trades")
       .insert({
@@ -120,7 +127,7 @@ async function main() {
     assert.equal(trade.is_rule_violation, true);
 
     // Attach 2 accounts and verify multi-account risk & R recalculation
-    await client.from("trade_accounts").insert([
+    const { error: taInsErr } = await client.from("trade_accounts").insert([
       {
         trade_id: trade.id,
         account_id: acc1.id,
@@ -144,6 +151,7 @@ async function main() {
         risk_percent: 1,
       },
     ]);
+    assert.ifError(taInsErr);
 
     const { data: taRows } = await client
       .from("trade_accounts")
@@ -152,18 +160,20 @@ async function main() {
 
     // Partial close on Acc 1 (+1000) and Acc 2 (+500) -> total +1500 / 1000 = +1.5R win
     for (const ta of taRows) {
-      await client.from("trade_partial_closes").insert({
+      const closeIso = new Date(serverNowMs).toISOString();
+      const { error: pcErr } = await client.from("trade_partial_closes").insert({
         trade_id: trade.id,
         trade_account_id: ta.id,
         user_id: userId,
-        closed_at: new Date().toISOString(),
+        closed_at: closeIso,
         closed_date_dhaka: "2000-01-01",
         exit_price: 2665,
         lot_size: 1,
         net_pnl_amount: ta.account_id === acc1.id ? 1000 : 500,
         net_pnl_usd: ta.account_id === acc1.id ? 1000 : 500,
-        close_lock_at: new Date().toISOString(),
+        close_lock_at: closeIso,
       });
+      assert.ifError(pcErr);
     }
 
     const { data: closedTrade } = await client
@@ -183,7 +193,7 @@ async function main() {
     assert.ok(delAccErr, "Account with trades must not be deleted");
 
     // Backdated trade must be rejected by DB trigger
-    const pastIso = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
+    const pastIso = new Date(serverNowMs - 48 * 60 * 60 * 1000).toISOString();
     const { error: backdatedErr } = await client.from("trades").insert({
       user_id: userId,
       asset: "EURUSD",

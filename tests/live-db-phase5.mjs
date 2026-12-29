@@ -139,7 +139,14 @@ async function main() {
       ])
       .select("*");
 
-    const nowIso = new Date().toISOString();
+    const { data: profRow } = await admin
+      .from("profiles")
+      .select("created_at")
+      .eq("id", uA.data.user.id)
+      .single();
+    const openIso = new Date(Date.parse(profRow.created_at) - 10 * 1000).toISOString();
+    const closeIso = new Date(Date.parse(profRow.created_at)).toISOString();
+    const nowIso = openIso;
     const { data: trade } = await clientA
       .from("trades")
       .insert({
@@ -169,13 +176,13 @@ async function main() {
         net_pnl_amount: 1000,
         net_pnl_usd: 1000,
         status: "closed",
-        closed_at: nowIso,
+        closed_at: closeIso,
       }))
     );
 
     await clientA
       .from("trades")
-      .update({ closed_at: nowIso, exit_price: 2665, status: "closed" })
+      .update({ closed_at: closeIso, exit_price: 2665, status: "closed" })
       .eq("id", trade.id);
 
     // Trader B queries public overview for Trader A -> zero secret values leaked

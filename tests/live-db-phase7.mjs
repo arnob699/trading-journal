@@ -77,6 +77,13 @@ async function main() {
     const userA = await createTrader("p7a");
     const userB = await createTrader("p7b");
 
+    const { data: profRow } = await admin
+      .from("profiles")
+      .select("created_at")
+      .eq("id", userA.id)
+      .single();
+    const serverNowMs = Date.parse(profRow.created_at);
+
     // 1. Login streak claim once per day; second claim rejected
     const claim1 = await userA.client.rpc("claim_login_streak");
     assert.ifError(claim1.error);
@@ -147,7 +154,7 @@ async function main() {
     );
 
     // 4. Muted user cannot post in public chat
-    const muteUntil = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    const muteUntil = new Date(serverNowMs + 60 * 60 * 1000).toISOString();
     const muteRes = await admin
       .from("profiles")
       .update({
@@ -167,7 +174,7 @@ async function main() {
       .from("profiles")
       .update({
         is_banned: true,
-        banned_at: new Date().toISOString(),
+        banned_at: new Date(serverNowMs).toISOString(),
         ban_reason: "Live test ban",
       })
       .eq("id", userB.id);
@@ -206,7 +213,7 @@ async function main() {
       .upload(expiredPath, pngBytes, { contentType: "image/png" });
     assert.ifError(up.error);
 
-    const pastIso = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const pastIso = new Date(serverNowMs - 60 * 60 * 1000).toISOString();
     const expiredPinned = await admin
       .from("public_messages")
       .insert({
@@ -233,7 +240,7 @@ async function main() {
 
     const { data: cleanupData, error: cleanupErr } = await admin.rpc(
       "run_chat_cleanup_job",
-      { p_now: new Date().toISOString() }
+      { p_now: new Date(serverNowMs + 60 * 1000).toISOString() }
     );
     assert.ifError(cleanupErr);
     assert.ok(
