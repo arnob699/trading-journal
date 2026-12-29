@@ -1,5 +1,34 @@
 -- Phase 5: Strict Cross-User Privacy Masking RPCs, Chart Sharing & Real-Time Leaderboard
 
+CREATE OR REPLACE FUNCTION public.caller_jwt_role()
+RETURNS text
+LANGUAGE plpgsql
+STABLE
+AS $$
+DECLARE
+  v_role text := NULLIF(current_setting('request.jwt.claim.role', true), '');
+  v_claims_raw text := NULLIF(current_setting('request.jwt.claims', true), '');
+BEGIN
+  IF v_role IS NOT NULL THEN
+    RETURN v_role;
+  END IF;
+  IF v_claims_raw IS NOT NULL THEN
+    BEGIN
+      v_role := NULLIF((v_claims_raw::jsonb ->> 'role'), '');
+      IF v_role IS NOT NULL THEN
+        RETURN v_role;
+      END IF;
+    EXCEPTION WHEN OTHERS THEN
+      NULL;
+    END;
+  END IF;
+  IF current_user IN ('authenticated', 'anon', 'service_role') THEN
+    RETURN current_user::text;
+  END IF;
+  RETURN '';
+END;
+$$;
+
 -- ============================================================
 -- 1. Track Snapshot Baseline Date for Daily Rank Movement
 -- ============================================================
