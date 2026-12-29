@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  BarChart2,
   Calendar,
   CheckSquare,
   ClipboardCheck,
@@ -29,6 +30,7 @@ const SIDEBAR_ITEMS = [
   { href: "/", label: "Home", icon: Home },
   { href: "/calendar", label: "Calendar", icon: Calendar },
   { href: "/trades", label: "Trades", icon: ListOrdered },
+  { href: "/analytics", label: "Analytics", icon: BarChart2 },
   { href: "/strategies", label: "Strategies", icon: CheckSquare },
   { href: "/feedback", label: "Feedback", icon: ClipboardCheck },
   { href: "/accounts", label: "Accounts", icon: Wallet },
@@ -214,6 +216,7 @@ export function AppShell({
               </button>
             </div>
             {[
+              { href: "/analytics", label: "Analytics & Filters", icon: BarChart2 },
               { href: "/feedback", label: "Daily Feedback & Discipline", icon: ClipboardCheck },
               { href: "/strategies", label: "Strategy Library", icon: CheckSquare },
               { href: "/accounts", label: "Accounts & Prop Firms", icon: Wallet },

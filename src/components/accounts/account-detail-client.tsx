@@ -131,6 +131,12 @@ export function AccountDetailClient({
         </div>
 
         <div className="flex items-center gap-2 text-xs">
+          <Link
+            href={`/analytics?account=${account.id}`}
+            className="px-2.5 py-1.5 rounded-[4px] border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] font-medium hover:border-[var(--accent)]"
+          >
+            Analytics
+          </Link>
           <button
             type="button"
             onClick={() => setEditing((v) => !v)}

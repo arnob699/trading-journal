@@ -11,6 +11,7 @@ import { toDhakaDateString, toDhakaParts } from "@/lib/time/dhaka";
 import { fetchUserTrades } from "@/lib/trades/server-queries";
 import { formatSignedR, rTextClass } from "@/lib/trades/calculations";
 import { buildCalendarDayMap, getMonthGridCells } from "@/lib/calendar/aggregator";
+import { computeAnalytics, DEFAULT_FILTERS } from "@/lib/analytics/engine";
 import {
   formatCurrency,
   formatPhaseLabel,
@@ -21,6 +22,7 @@ import { SetupRequired } from "@/components/setup-required";
 import { AppShell } from "@/components/app-shell";
 import { CountdownBadge } from "@/components/ui/countdown-badge";
 import { HomeFeedbackBanner } from "@/components/feedback/home-feedback-banner";
+import { CumulativeRChart } from "@/components/analytics/cumulative-r-chart";
 import type {
   AccountWithEstimates,
   DailyFeedback,
@@ -77,6 +79,7 @@ export default async function HomePage() {
 
   const dayMap = buildCalendarDayMap(trades, feedbackList, flags);
   const monthCells = getMonthGridCells(dhakaParts.year, dhakaParts.month);
+  const overallAnalytics = computeAnalytics(trades, DEFAULT_FILTERS, "USD");
 
   return (
     <AppShell profile={profile}>
@@ -175,65 +178,13 @@ export default async function HomePage() {
           </div>
         </div>
 
-        {/* Open Trades + Compact Calendar Split */}
+        {/* Cumulative R Chart + Compact Calendar Split */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-start">
-          {/* Open Trades */}
-          <div className="border border-[var(--border)] bg-[var(--surface)] rounded-[6px] overflow-hidden">
-            <div className="px-3.5 py-2.5 border-b border-[var(--border-soft)] flex items-center justify-between text-xs">
-              <span className="font-semibold text-[var(--text)]">
-                Open Trades ({openTrades.length})
-              </span>
-              <Link
-                href="/trades"
-                className="text-[var(--accent)] font-medium inline-flex items-center gap-1 hover:underline"
-              >
-                <span>All trades</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-            {openTrades.length === 0 ? (
-              <div className="p-5 text-center text-xs text-[var(--muted)]">
-                No open trades right now. Click Add Trade to log a position.
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs tabular">
-                  <thead className="bg-[var(--subtle)] text-[var(--muted)] border-b border-[var(--border-soft)]">
-                    <tr>
-                      <th className="px-3 py-1.5 font-medium">Asset</th>
-                      <th className="px-2 py-1.5 font-medium">Entry</th>
-                      <th className="px-2 py-1.5 font-medium">Entry Lock</th>
-                      <th className="px-3 py-1.5 font-medium text-right">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--border-soft)]">
-                    {openTrades.map((t) => (
-                      <tr key={t.id}>
-                        <td className="px-3 py-2 font-medium text-[var(--text)]">
-                          {t.asset}{" "}
-                          <span className="px-1 py-0.5 rounded-[3px] border border-[var(--border)] bg-[var(--subtle)] text-[11px] uppercase text-[var(--text-2)]">
-                            {t.direction}
-                          </span>
-                        </td>
-                        <td className="px-2 py-2 text-[var(--text)]">{t.entry_price}</td>
-                        <td className="px-2 py-2">
-                          <CountdownBadge lockAt={t.entry_lock_at} />
-                        </td>
-                        <td className="px-3 py-2 text-right">
-                          <Link
-                            href={`/trades/${t.id}`}
-                            className="px-2 py-1 rounded-[4px] border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] font-medium hover:border-[var(--accent)]"
-                          >
-                            Close
-                          </Link>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+          <CumulativeRChart
+            points={overallAnalytics.equityCurve}
+            title="Cumulative R Curve"
+            maxDrawdownR={overallAnalytics.maxDrawdownR}
+          />
 
           {/* Current Month Compact P&L Calendar */}
           <div className="border border-[var(--border)] bg-[var(--surface)] rounded-[6px] p-3 space-y-2 text-xs">
@@ -290,6 +241,64 @@ export default async function HomePage() {
               })}
             </div>
           </div>
+        </div>
+
+        {/* Open Trades */}
+        <div className="border border-[var(--border)] bg-[var(--surface)] rounded-[6px] overflow-hidden">
+          <div className="px-3.5 py-2.5 border-b border-[var(--border-soft)] flex items-center justify-between text-xs">
+            <span className="font-semibold text-[var(--text)]">
+              Open Trades ({openTrades.length})
+            </span>
+            <Link
+              href="/trades"
+              className="text-[var(--accent)] font-medium inline-flex items-center gap-1 hover:underline"
+            >
+              <span>All trades</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+          {openTrades.length === 0 ? (
+            <div className="p-5 text-center text-xs text-[var(--muted)]">
+              No open trades right now. Click Add Trade to log a position.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs tabular">
+                <thead className="bg-[var(--subtle)] text-[var(--muted)] border-b border-[var(--border-soft)]">
+                  <tr>
+                    <th className="px-3 py-1.5 font-medium">Asset</th>
+                    <th className="px-2 py-1.5 font-medium">Entry</th>
+                    <th className="px-2 py-1.5 font-medium">Entry Lock</th>
+                    <th className="px-3 py-1.5 font-medium text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-soft)]">
+                  {openTrades.map((t) => (
+                    <tr key={t.id}>
+                      <td className="px-3 py-2 font-medium text-[var(--text)]">
+                        {t.asset}{" "}
+                        <span className="px-1 py-0.5 rounded-[3px] border border-[var(--border)] bg-[var(--subtle)] text-[11px] uppercase text-[var(--text-2)]">
+                          {t.direction}
+                        </span>
+                      </td>
+                      <td className="px-2 py-2 text-[var(--text)]">{t.entry_price}</td>
+                      <td className="px-2 py-2">
+                        <CountdownBadge lockAt={t.entry_lock_at} />
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        <Link
+                          href={`/trades/${t.id}`}
+                          className="px-2 py-1 rounded-[4px] border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] font-medium hover:border-[var(--accent)]"
+                        >
+                          Close
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
 
         {/* Accounts Overview */}
