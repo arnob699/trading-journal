@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:live": "node tests/live-db-phase1.mjs",
-    "test:live:phase2": "node tests/live-db-phase2.mjs"
+    "test:live:phase2": "node tests/live-db-phase2.mjs",
+    "test:live:phase5": "node tests/live-db-phase5.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.6.1",

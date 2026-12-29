@@ -18,6 +18,7 @@ import {
   Settings,
   Shield,
   Sun,
+  Trophy,
   Wallet,
   X,
 } from "lucide-react";
@@ -33,6 +34,7 @@ const SIDEBAR_ITEMS = [
   { href: "/analytics", label: "Analytics", icon: BarChart2 },
   { href: "/strategies", label: "Strategies", icon: CheckSquare },
   { href: "/feedback", label: "Feedback", icon: ClipboardCheck },
+  { href: "/leaderboard", label: "Leaderboard", icon: Trophy },
   { href: "/accounts", label: "Accounts", icon: Wallet },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
@@ -216,6 +218,7 @@ export function AppShell({
               </button>
             </div>
             {[
+              { href: "/leaderboard", label: "Leaderboard & Traders", icon: Trophy },
               { href: "/analytics", label: "Analytics & Filters", icon: BarChart2 },
               { href: "/feedback", label: "Daily Feedback & Discipline", icon: ClipboardCheck },
               { href: "/strategies", label: "Strategy Library", icon: CheckSquare },

@@ -13,6 +13,7 @@ export interface DraftChartItem {
   storage_path: string | null;
   signed_url?: string | null;
   reason: string;
+  is_shared?: boolean;
 }
 
 export function ChartAttachments({
@@ -23,6 +24,7 @@ export function ChartAttachments({
   onAdd,
   onRemove,
   onUpdateReason,
+  onToggleShare,
 }: {
   phase: "open" | "close";
   tradeId?: string | null;
@@ -31,6 +33,7 @@ export function ChartAttachments({
   onAdd: (item: DraftChartItem) => Promise<void> | void;
   onRemove: (item: DraftChartItem) => Promise<void> | void;
   onUpdateReason?: (item: DraftChartItem, reason: string) => void;
+  onToggleShare?: (item: DraftChartItem, share: boolean) => Promise<void> | void;
 }) {
   const [tvUrl, setTvUrl] = useState("");
   const [reason, setReason] = useState("");
@@ -254,16 +257,34 @@ export function ChartAttachments({
                     </span>
                   )}
 
-                  {!locked && (
-                    <button
-                      type="button"
-                      onClick={() => onRemove(item)}
-                      className="p-1 text-[var(--muted)] hover:text-[var(--text)] shrink-0"
-                      title="Remove chart"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {onToggleShare && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onToggleShare(item, !Boolean(item.is_shared))
+                        }
+                        className={`px-2 py-0.5 rounded-[3px] border text-[11px] font-medium ${
+                          item.is_shared
+                            ? "border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--accent)]"
+                            : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--text)]"
+                        }`}
+                      >
+                        {item.is_shared ? "Shared" : "Private · Share"}
+                      </button>
+                    )}
+
+                    {!locked && (
+                      <button
+                        type="button"
+                        onClick={() => onRemove(item)}
+                        className="p-1 text-[var(--muted)] hover:text-[var(--text)] shrink-0"
+                        title="Remove chart"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {onUpdateReason && !locked ? (

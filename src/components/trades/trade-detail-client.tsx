@@ -127,6 +127,10 @@ export function TradeDetailClient({
   const [pcLotSize, setPcLotSize] = useState("");
   const [pcNetPnl, setPcNetPnl] = useState("");
   const [editingPc, setEditingPc] = useState<TradePartialClose | null>(null);
+  const [shareModalItem, setShareModalItem] = useState<DraftChartItem | null>(
+    null
+  );
+  const [shareConfirmed, setShareConfirmed] = useState(false);
 
   useEffect(() => {
     const timer = setInterval(() => setNowTick(new Date()), 1000);
@@ -328,7 +332,59 @@ export function TradeDetailClient({
         storage_path: c.storage_path,
         signed_url: c.signed_url,
         reason: c.reason ?? "",
+        is_shared: c.is_shared,
       }));
+
+  const handleToggleChartShare = async (
+    item: DraftChartItem,
+    wantShare: boolean
+  ) => {
+    if (wantShare) {
+      setShareConfirmed(false);
+      setShareModalItem(item);
+      return;
+    }
+    setError(null);
+    const res = await fetch(
+      `/api/trades/${trade.id}/charts/${item.localId}/share`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ share: false }),
+      }
+    );
+    if (!res.ok) {
+      const json = await res.json();
+      setError(json.error || "Failed to update chart sharing");
+      return;
+    }
+    await reloadTrade();
+  };
+
+  const confirmShareChart = async () => {
+    if (!shareModalItem || !shareConfirmed) return;
+    setError(null);
+    setBusy(true);
+    const res = await fetch(
+      `/api/trades/${trade.id}/charts/${shareModalItem.localId}/share`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          share: true,
+          confirm_no_private_info: true,
+        }),
+      }
+    );
+    const json = await res.json();
+    setBusy(false);
+    if (!res.ok) {
+      setError(json.error || "Failed to share chart");
+      return;
+    }
+    setShareModalItem(null);
+    await reloadTrade();
+  };
 
   const addTradeChart = async (item: DraftChartItem) => {
     setError(null);
@@ -1106,6 +1162,7 @@ export function TradeDetailClient({
         locked={!entryEditable}
         onAdd={addTradeChart}
         onRemove={removeTradeChart}
+        onToggleShare={handleToggleChartShare}
       />
 
       <ChartAttachments
@@ -1115,7 +1172,49 @@ export function TradeDetailClient({
         locked={!closeEditable}
         onAdd={addTradeChart}
         onRemove={removeTradeChart}
+        onToggleShare={handleToggleChartShare}
       />
+
+      {shareModalItem && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="w-full max-w-md border border-[var(--border)] bg-[var(--surface)] rounded-[6px] p-5 space-y-3.5 text-xs">
+            <h2 className="text-sm font-semibold text-[var(--text)]">
+              Confirm Public Screenshot Sharing
+            </h2>
+            <p className="text-[var(--text-2)] leading-relaxed">
+              Screenshots and their reasons are private by default. Before making this screenshot visible on your public profile, confirm it does not reveal any hidden account details. Anyone holding a link can open it.
+            </p>
+            <label className="flex items-start gap-2 p-2.5 rounded-[4px] border border-[var(--border)] bg-[var(--subtle)] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={shareConfirmed}
+                onChange={(e) => setShareConfirmed(e.target.checked)}
+                className="mt-0.5 accent-[var(--accent)]"
+              />
+              <span className="text-[var(--text)]">
+                I confirm this screenshot and its reason show NO lot size, money amount, broker/firm name, or strategy name.
+              </span>
+            </label>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShareModalItem(null)}
+                className="px-3 py-1.5 rounded-[4px] border border-[var(--border)] text-[var(--text-2)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!shareConfirmed || busy}
+                onClick={confirmShareChart}
+                className="px-3 py-1.5 rounded-[4px] bg-[var(--accent)] text-[var(--accent-fg)] font-medium disabled:opacity-50"
+              >
+                {busy ? "Sharing..." : "Share Screenshot"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
