@@ -4,26 +4,33 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Calendar,
+  CheckSquare,
+  ClipboardCheck,
   Home,
   ListOrdered,
-  CheckSquare,
-  Wallet,
-  Settings,
   LogOut,
-  Sun,
-  Moon,
+  Menu,
   Monitor,
-  Shield,
+  Moon,
   Plus,
+  Settings,
+  Shield,
+  Sun,
+  Wallet,
+  X,
 } from "lucide-react";
 import { useTheme } from "@/components/theme-provider";
 import { formatDhakaDisplay } from "@/lib/time/dhaka";
+import { NotificationsBell } from "@/components/notifications-bell";
 import type { Profile, ThemePreference } from "@/lib/types/database";
 
 const SIDEBAR_ITEMS = [
   { href: "/", label: "Home", icon: Home },
+  { href: "/calendar", label: "Calendar", icon: Calendar },
   { href: "/trades", label: "Trades", icon: ListOrdered },
   { href: "/strategies", label: "Strategies", icon: CheckSquare },
+  { href: "/feedback", label: "Feedback", icon: ClipboardCheck },
   { href: "/accounts", label: "Accounts", icon: Wallet },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
@@ -40,6 +47,7 @@ export function AppShell({
   const { preference, setPreference } = useTheme();
   const [clock, setClock] = useState<string>("");
   const [signingOut, setSigningOut] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   useEffect(() => {
     const updateClock = () => setClock(formatDhakaDisplay(new Date()));
@@ -65,7 +73,9 @@ export function AppShell({
     preference === "light" ? Sun : preference === "dark" ? Moon : Monitor;
 
   const isActive = (href: string) =>
-    href === "/" ? pathname === "/" : pathname.startsWith(href) && pathname !== "/trades/new";
+    href === "/"
+      ? pathname === "/"
+      : pathname.startsWith(href) && pathname !== "/trades/new";
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-[var(--bg)] text-[var(--text)]">
@@ -157,17 +167,12 @@ export function AppShell({
           </div>
 
           <div className="flex items-center gap-2">
-            <Link
-              href="/settings"
-              className="md:hidden p-1.5 rounded-[4px] border border-[var(--border)] bg-[var(--surface)] text-[var(--text-2)]"
-              aria-label="Settings"
-            >
-              <Settings className="w-3.5 h-3.5" />
-            </Link>
+            <NotificationsBell userId={profile.id} />
             <button
               type="button"
               onClick={() => setPreference(nextTheme())}
-              className="md:hidden px-2 py-1 rounded-[4px] border border-[var(--border)] bg-[var(--surface)] text-[var(--text-2)] inline-flex items-center gap-1"
+              className="md:hidden px-2 py-1.5 rounded-[4px] border border-[var(--border)] bg-[var(--surface)] text-[var(--text-2)] inline-flex items-center gap-1"
+              aria-label="Toggle theme"
             >
               <ThemeIcon className="w-3.5 h-3.5" />
             </button>
@@ -186,27 +191,80 @@ export function AppShell({
         </main>
       </div>
 
+      {/* Mobile More Sheet */}
+      {moreOpen && (
+        <div
+          className="md:hidden fixed inset-0 z-40 bg-black/50 flex items-end"
+          onClick={() => setMoreOpen(false)}
+        >
+          <div
+            className="w-full bg-[var(--surface)] border-t border-[var(--border)] rounded-t-[8px] p-4 space-y-2 text-xs"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-2 border-b border-[var(--border-soft)]">
+              <span className="font-semibold text-[var(--text)]">
+                @{profile.username}
+              </span>
+              <button
+                type="button"
+                onClick={() => setMoreOpen(false)}
+                className="p-1 text-[var(--muted)]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {[
+              { href: "/feedback", label: "Daily Feedback & Discipline", icon: ClipboardCheck },
+              { href: "/strategies", label: "Strategy Library", icon: CheckSquare },
+              { href: "/accounts", label: "Accounts & Prop Firms", icon: Wallet },
+              { href: "/settings", label: "Settings", icon: Settings },
+            ].map(({ href, label, icon: Icon }) => (
+              <Link
+                key={href}
+                href={href}
+                onClick={() => setMoreOpen(false)}
+                className="flex items-center gap-2.5 px-3 py-2.5 rounded-[4px] border border-[var(--border-soft)] bg-[var(--subtle)] text-[var(--text)] font-medium"
+              >
+                <Icon className="w-4 h-4 text-[var(--muted)]" />
+                <span>{label}</span>
+              </Link>
+            ))}
+            <button
+              type="button"
+              onClick={handleSignOut}
+              disabled={signingOut}
+              className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-[4px] border border-[var(--border-soft)] text-[var(--text-2)]"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>{signingOut ? "Signing out..." : "Sign out"}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Phone Bottom Navigation (One-hand central Add Trade button) */}
       <nav className="md:hidden fixed bottom-0 inset-x-0 border-t border-[var(--border)] bg-[var(--surface)] grid grid-cols-5 items-center h-14 text-[11px] z-30">
         <Link
           href="/"
           className={`flex flex-col items-center justify-center gap-0.5 ${
-            isActive("/") ? "text-[var(--accent)] font-medium" : "text-[var(--muted)]"
+            isActive("/")
+              ? "text-[var(--accent)] font-medium"
+              : "text-[var(--muted)]"
           }`}
         >
           <Home className="w-4 h-4" />
           <span>Home</span>
         </Link>
         <Link
-          href="/trades"
+          href="/calendar"
           className={`flex flex-col items-center justify-center gap-0.5 ${
-            isActive("/trades")
+            isActive("/calendar")
               ? "text-[var(--accent)] font-medium"
               : "text-[var(--muted)]"
           }`}
         >
-          <ListOrdered className="w-4 h-4" />
-          <span>Trades</span>
+          <Calendar className="w-4 h-4" />
+          <span>Calendar</span>
         </Link>
         <div className="flex justify-center">
           <Link
@@ -218,27 +276,24 @@ export function AppShell({
           </Link>
         </div>
         <Link
-          href="/strategies"
+          href="/trades"
           className={`flex flex-col items-center justify-center gap-0.5 ${
-            isActive("/strategies")
+            isActive("/trades")
               ? "text-[var(--accent)] font-medium"
               : "text-[var(--muted)]"
           }`}
         >
-          <CheckSquare className="w-4 h-4" />
-          <span>Strategy</span>
+          <ListOrdered className="w-4 h-4" />
+          <span>Trades</span>
         </Link>
-        <Link
-          href="/accounts"
-          className={`flex flex-col items-center justify-center gap-0.5 ${
-            isActive("/accounts")
-              ? "text-[var(--accent)] font-medium"
-              : "text-[var(--muted)]"
-          }`}
+        <button
+          type="button"
+          onClick={() => setMoreOpen(true)}
+          className="flex flex-col items-center justify-center gap-0.5 text-[var(--muted)]"
         >
-          <Wallet className="w-4 h-4" />
-          <span>Accounts</span>
-        </Link>
+          <Menu className="w-4 h-4" />
+          <span>More</span>
+        </button>
       </nav>
     </div>
   );

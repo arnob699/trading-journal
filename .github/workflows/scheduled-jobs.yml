@@ -1,0 +1,29 @@
+name: Scheduled Discipline & Reminder Jobs (Asia/Dhaka)
+
+on:
+  schedule:
+    # 23:00 Asia/Dhaka = 17:00 UTC (Feedback window opens + reminder)
+    - cron: "0 17 * * *"
+    # 01:30 Asia/Dhaka = 19:30 UTC (30-min urgent reminder)
+    - cron: "30 19 * * *"
+    # 02:05 Asia/Dhaka = 20:05 UTC (Record discipline flags for missed feedback)
+    - cron: "5 20 * * *"
+  workflow_dispatch:
+
+jobs:
+  trigger-jobs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run feedback reminder or discipline check
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          HOUR_UTC=$(date -u +%H)
+          if [ "$HOUR_UTC" = "17" ]; then
+            curl -fsS -X POST "$APP_URL/api/cron/feedback-reminders?stage=23_00" -H "Authorization: Bearer $CRON_SECRET"
+          elif [ "$HOUR_UTC" = "19" ]; then
+            curl -fsS -X POST "$APP_URL/api/cron/feedback-reminders?stage=01_30" -H "Authorization: Bearer $CRON_SECRET"
+          else
+            curl -fsS -X POST "$APP_URL/api/cron/discipline-flags" -H "Authorization: Bearer $CRON_SECRET"
+          fi

@@ -230,3 +230,51 @@ export interface TradeDraft {
   payload: Record<string, unknown>;
   updated_at: string;
 }
+
+export type FeedbackSubmissionType = "full" | "no_trade";
+
+export interface DailyFeedback {
+  id: string;
+  user_id: string;
+  feedback_date: string;
+  submission_type: FeedbackSubmissionType;
+  followed_plan: boolean | null;
+  followed_risk_management: boolean | null;
+  mood: number | null;
+  what_went_well: string | null;
+  mistakes: string | null;
+  lesson: string | null;
+  plan_for_tomorrow: string | null;
+  no_trade_note: string | null;
+  submitted_at: string;
+  updated_at: string;
+}
+
+export interface DisciplineFlag {
+  id: string;
+  user_id: string;
+  flag_date: string;
+  message: string;
+  created_at: string;
+}
+
+export interface AppNotification {
+  id: string;
+  user_id: string;
+  type: string;
+  title: string;
+  body: string;
+  reference_date: string | null;
+  is_read: boolean;
+  created_at: string;
+}
+
+export interface LoginStreakState {
+  user_id: string;
+  current_streak: number;
+  longest_streak: number;
+  last_claimed_date: string | null;
+  current_feedback_streak: number;
+  longest_feedback_streak: number;
+}
+
