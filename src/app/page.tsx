@@ -7,6 +7,9 @@ import {
   computeAccountMetrics,
   computeOverallSummary,
 } from "@/lib/accounts/estimates";
+import { toDhakaDateString } from "@/lib/time/dhaka";
+import { fetchUserTrades } from "@/lib/trades/server-queries";
+import { formatSignedR, rTextClass } from "@/lib/trades/calculations";
 import {
   formatCurrency,
   formatPhaseLabel,
@@ -15,6 +18,7 @@ import {
 } from "@/lib/format";
 import { SetupRequired } from "@/components/setup-required";
 import { AppShell } from "@/components/app-shell";
+import { CountdownBadge } from "@/components/ui/countdown-badge";
 import type { AccountWithEstimates } from "@/lib/types/database";
 
 export default async function HomePage() {
@@ -22,11 +26,27 @@ export default async function HomePage() {
     return <SetupRequired />;
   }
 
-  const { profile } = await requireSessionContext();
+  const { profile, user } = await requireSessionContext();
   const supabase = await createClient();
-  const { data } = await supabase.rpc("get_accounts_with_estimates");
-  const accounts = (data ?? []) as AccountWithEstimates[];
+
+  const [accountsRes, trades] = await Promise.all([
+    supabase.rpc("get_accounts_with_estimates"),
+    fetchUserTrades(supabase, user.id, 40),
+  ]);
+
+  const accounts = (accountsRes.data ?? []) as AccountWithEstimates[];
   const summary = computeOverallSummary(accounts);
+  const todayDhaka = toDhakaDateString(new Date());
+
+  const openTrades = trades.filter((t) => t.status !== "closed");
+  const closedTrades = trades.filter((t) => t.status === "closed");
+  const todaysClosedTrades = closedTrades.filter(
+    (t) => t.closed_date_dhaka === todayDhaka
+  );
+  const todaysR = todaysClosedTrades.reduce(
+    (sum, t) => sum + Number(t.net_r ?? 0),
+    0
+  );
 
   const warnedAccounts = accounts
     .filter((a) => !a.is_breached)
@@ -39,18 +59,18 @@ export default async function HomePage() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h1 className="text-base font-semibold text-[var(--text)]">
-              Overall Dashboard
+              Home
             </h1>
             <p className="text-xs text-[var(--muted)]">
-              All amounts reported in USD using your account conversion rates. Estimates based on logged closed trades.
+              Open trades, lock countdowns, today&apos;s R, and account estimates (USD).
             </p>
           </div>
           <Link
-            href="/accounts?new=1"
-            className="px-3 py-1.5 rounded-[4px] border border-[var(--border)] bg-[var(--surface)] text-xs font-medium text-[var(--text)] inline-flex items-center gap-1.5 hover:border-[var(--accent)]"
+            href="/trades/new"
+            className="px-3 py-1.5 rounded-[4px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium inline-flex items-center gap-1.5"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Add Account</span>
+            <span>Add Trade</span>
           </Link>
         </div>
 
@@ -86,27 +106,25 @@ export default async function HomePage() {
         {/* Key Numbers Strip */}
         <div className="border border-[var(--border)] bg-[var(--surface)] rounded-[6px] grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[var(--border)] text-xs tabular">
           <div className="p-3">
+            <div className="text-[var(--muted)]">Today&apos;s R</div>
+            <div className={`text-sm font-semibold mt-0.5 ${rTextClass(todaysR)}`}>
+              {todaysClosedTrades.length > 0 ? formatSignedR(todaysR) : "0.00R"}
+            </div>
+            <div className="text-[var(--muted)]">
+              {todaysClosedTrades.length} closed today
+            </div>
+          </div>
+          <div className="p-3">
             <div className="text-[var(--muted)]">Overall Balance (USD)</div>
             <div className="text-sm font-semibold text-[var(--text)] mt-0.5">
               {formatCurrency(summary.totalBalanceUsd, "USD")}
             </div>
             <div className="text-[var(--muted)]">
-              Across {summary.totalAccounts} account{summary.totalAccounts === 1 ? "" : "s"}
+              {summary.activeAccounts} active · {summary.breachedAccounts} breached
             </div>
           </div>
           <div className="p-3">
-            <div className="text-[var(--muted)]">Today&apos;s Closed P&amp;L</div>
-            <div
-              className={`text-sm font-semibold mt-0.5 ${pnlTextClass(
-                summary.todayClosedPnlUsd
-              )}`}
-            >
-              {formatSignedCurrency(summary.todayClosedPnlUsd, "USD")}
-            </div>
-            <div className="text-[var(--muted)]">Asia/Dhaka trading day</div>
-          </div>
-          <div className="p-3">
-            <div className="text-[var(--muted)]">Total Closed P&amp;L</div>
+            <div className="text-[var(--muted)]">Closed Net P&amp;L (USD)</div>
             <div
               className={`text-sm font-semibold mt-0.5 ${pnlTextClass(
                 summary.totalClosedPnlUsd
@@ -117,14 +135,83 @@ export default async function HomePage() {
             <div className="text-[var(--muted)]">Estimate based on closed trades</div>
           </div>
           <div className="p-3">
-            <div className="text-[var(--muted)]">Account Health</div>
+            <div className="text-[var(--muted)]">Open Positions</div>
             <div className="text-sm font-semibold text-[var(--text)] mt-0.5">
-              {summary.activeAccounts} active
+              {openTrades.length} open
             </div>
             <div className="text-[var(--muted)]">
-              {summary.breachedAccounts} permanently breached
+              {closedTrades.length} closed logged
             </div>
           </div>
+        </div>
+
+        {/* Open Trades */}
+        <div className="border border-[var(--border)] bg-[var(--surface)] rounded-[6px] overflow-hidden">
+          <div className="px-3.5 py-2.5 border-b border-[var(--border-soft)] flex items-center justify-between text-xs">
+            <span className="font-semibold text-[var(--text)]">
+              Open Trades ({openTrades.length})
+            </span>
+            <Link
+              href="/trades"
+              className="text-[var(--accent)] font-medium inline-flex items-center gap-1 hover:underline"
+            >
+              <span>All trades</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+          {openTrades.length === 0 ? (
+            <div className="p-5 text-center text-xs text-[var(--muted)]">
+              No open trades right now. Click Add Trade to log a position.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs tabular">
+                <thead className="bg-[var(--subtle)] text-[var(--muted)] border-b border-[var(--border-soft)]">
+                  <tr>
+                    <th className="px-3 py-1.5 font-medium">Asset</th>
+                    <th className="px-2 py-1.5 font-medium">Accounts</th>
+                    <th className="px-2 py-1.5 font-medium">Entry</th>
+                    <th className="px-2 py-1.5 font-medium">Initial Risk</th>
+                    <th className="px-2 py-1.5 font-medium">Entry Lock</th>
+                    <th className="px-3 py-1.5 font-medium text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-soft)]">
+                  {openTrades.map((t) => (
+                    <tr key={t.id}>
+                      <td className="px-3 py-2 font-medium text-[var(--text)]">
+                        {t.asset}{" "}
+                        <span className="px-1 py-0.5 rounded-[3px] border border-[var(--border)] bg-[var(--subtle)] text-[11px] uppercase text-[var(--text-2)]">
+                          {t.direction}
+                        </span>
+                      </td>
+                      <td className="px-2 py-2 text-[var(--text-2)]">
+                        {t.trade_accounts[0]?.account?.nickname ?? "Account"}
+                        {t.trade_accounts.length > 1
+                          ? ` +${t.trade_accounts.length - 1}`
+                          : ""}
+                      </td>
+                      <td className="px-2 py-2 text-[var(--text)]">{t.entry_price}</td>
+                      <td className="px-2 py-2 text-[var(--text)]">
+                        {formatCurrency(t.total_initial_risk_usd, "USD")}
+                      </td>
+                      <td className="px-2 py-2">
+                        <CountdownBadge lockAt={t.entry_lock_at} />
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        <Link
+                          href={`/trades/${t.id}`}
+                          className="px-2.5 py-1 rounded-[4px] border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] font-medium hover:border-[var(--accent)]"
+                        >
+                          Close / Edit
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
 
         {/* Accounts Overview */}
@@ -134,7 +221,7 @@ export default async function HomePage() {
               Welcome, @{profile.username}
             </div>
             <p className="text-xs text-[var(--muted)] max-w-md mx-auto">
-              Start by adding your Prop Firm or Personal Broker accounts. Strategy library, trade logging, edit locks, and daily feedback will build on top of these accounts in subsequent phases.
+              Start by adding your Prop Firm or Personal Broker accounts, then define your strategies and log trades under a minute.
             </p>
             <Link
               href="/accounts?new=1"

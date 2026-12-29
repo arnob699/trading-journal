@@ -5,6 +5,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Home,
+  ListOrdered,
+  CheckSquare,
   Wallet,
   Settings,
   LogOut,
@@ -12,13 +14,16 @@ import {
   Moon,
   Monitor,
   Shield,
+  Plus,
 } from "lucide-react";
 import { useTheme } from "@/components/theme-provider";
 import { formatDhakaDisplay } from "@/lib/time/dhaka";
 import type { Profile, ThemePreference } from "@/lib/types/database";
 
-const NAV_ITEMS = [
+const SIDEBAR_ITEMS = [
   { href: "/", label: "Home", icon: Home },
+  { href: "/trades", label: "Trades", icon: ListOrdered },
+  { href: "/strategies", label: "Strategies", icon: CheckSquare },
   { href: "/accounts", label: "Accounts", icon: Wallet },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
@@ -59,6 +64,9 @@ export function AppShell({
   const ThemeIcon =
     preference === "light" ? Sun : preference === "dark" ? Moon : Monitor;
 
+  const isActive = (href: string) =>
+    href === "/" ? pathname === "/" : pathname.startsWith(href) && pathname !== "/trades/new";
+
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-[var(--bg)] text-[var(--text)]">
       {/* Desktop Left Sidebar */}
@@ -77,9 +85,8 @@ export function AppShell({
           </div>
 
           <nav className="space-y-1">
-            {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
-              const active =
-                href === "/" ? pathname === "/" : pathname.startsWith(href);
+            {SIDEBAR_ITEMS.map(({ href, label, icon: Icon }) => {
+              const active = isActive(href);
               return (
                 <Link
                   key={href}
@@ -150,19 +157,26 @@ export function AppShell({
           </div>
 
           <div className="flex items-center gap-2">
+            <Link
+              href="/settings"
+              className="md:hidden p-1.5 rounded-[4px] border border-[var(--border)] bg-[var(--surface)] text-[var(--text-2)]"
+              aria-label="Settings"
+            >
+              <Settings className="w-3.5 h-3.5" />
+            </Link>
             <button
               type="button"
               onClick={() => setPreference(nextTheme())}
               className="md:hidden px-2 py-1 rounded-[4px] border border-[var(--border)] bg-[var(--surface)] text-[var(--text-2)] inline-flex items-center gap-1"
             >
               <ThemeIcon className="w-3.5 h-3.5" />
-              <span className="capitalize">{preference}</span>
             </button>
             <Link
-              href="/accounts?new=1"
-              className="px-3 py-1.5 rounded-[4px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] font-medium"
+              href="/trades/new"
+              className="px-3 py-1.5 rounded-[4px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] font-medium inline-flex items-center gap-1"
             >
-              Add Account
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Trade</span>
             </Link>
           </div>
         </header>
@@ -172,26 +186,59 @@ export function AppShell({
         </main>
       </div>
 
-      {/* Phone Bottom Navigation */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 border-t border-[var(--border)] bg-[var(--surface)] grid grid-cols-3 h-14 text-xs z-30">
-        {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
-          const active =
-            href === "/" ? pathname === "/" : pathname.startsWith(href);
-          return (
-            <Link
-              key={href}
-              href={href}
-              className={`flex flex-col items-center justify-center gap-0.5 ${
-                active
-                  ? "text-[var(--accent)] font-medium"
-                  : "text-[var(--muted)]"
-              }`}
-            >
-              <Icon className="w-4 h-4" />
-              <span>{label}</span>
-            </Link>
-          );
-        })}
+      {/* Phone Bottom Navigation (One-hand central Add Trade button) */}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 border-t border-[var(--border)] bg-[var(--surface)] grid grid-cols-5 items-center h-14 text-[11px] z-30">
+        <Link
+          href="/"
+          className={`flex flex-col items-center justify-center gap-0.5 ${
+            isActive("/") ? "text-[var(--accent)] font-medium" : "text-[var(--muted)]"
+          }`}
+        >
+          <Home className="w-4 h-4" />
+          <span>Home</span>
+        </Link>
+        <Link
+          href="/trades"
+          className={`flex flex-col items-center justify-center gap-0.5 ${
+            isActive("/trades")
+              ? "text-[var(--accent)] font-medium"
+              : "text-[var(--muted)]"
+          }`}
+        >
+          <ListOrdered className="w-4 h-4" />
+          <span>Trades</span>
+        </Link>
+        <div className="flex justify-center">
+          <Link
+            href="/trades/new"
+            className="px-3 py-2 rounded-[4px] bg-[var(--accent)] text-[var(--accent-fg)] font-medium inline-flex items-center gap-1"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add</span>
+          </Link>
+        </div>
+        <Link
+          href="/strategies"
+          className={`flex flex-col items-center justify-center gap-0.5 ${
+            isActive("/strategies")
+              ? "text-[var(--accent)] font-medium"
+              : "text-[var(--muted)]"
+          }`}
+        >
+          <CheckSquare className="w-4 h-4" />
+          <span>Strategy</span>
+        </Link>
+        <Link
+          href="/accounts"
+          className={`flex flex-col items-center justify-center gap-0.5 ${
+            isActive("/accounts")
+              ? "text-[var(--accent)] font-medium"
+              : "text-[var(--muted)]"
+          }`}
+        >
+          <Wallet className="w-4 h-4" />
+          <span>Accounts</span>
+        </Link>
       </nav>
     </div>
   );
