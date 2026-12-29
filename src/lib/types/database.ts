@@ -21,6 +21,9 @@ export interface Profile {
   is_banned: boolean;
   banned_at: string | null;
   ban_reason: string | null;
+  public_chat_muted_until: string | null;
+  public_chat_mute_reason: string | null;
+  active_frame_code?: string | null;
   registered_date_dhaka: string;
   first_feedback_required_date: string;
   created_at: string;
@@ -276,5 +279,50 @@ export interface LoginStreakState {
   last_claimed_date: string | null;
   current_feedback_streak: number;
   longest_feedback_streak: number;
+  updated_at?: string;
+}
+
+export type BadgeCategory = "login_streak" | "feedback_streak";
+
+export interface UserBadge {
+  id?: string;
+  user_id?: string;
+  badge_category: BadgeCategory;
+  threshold_days: 3 | 7 | 30 | 100 | 365;
+  badge_code: string;
+  frame_code: string | null;
+  unlocked_at: string;
+}
+
+export interface PublicChatMessageItem {
+  id: string;
+  user_id: string;
+  reply_to_id: string | null;
+  body: string | null;
+  image_storage_path: string | null;
+  image_url: string | null;
+  is_pinned: boolean;
+  pinned_at: string | null;
+  created_at: string;
+  expires_at: string;
+  author: {
+    id: string;
+    username: string;
+    display_name: string | null;
+    role: UserRole;
+    active_frame_code: string | null;
+    appear_offline: boolean;
+    last_seen_at: string | null;
+    badges: Array<{
+      badge_category: BadgeCategory;
+      threshold_days: 3 | 7 | 30 | 100 | 365;
+      badge_code: string;
+    }>;
+  };
+  reply_preview: {
+    id: string;
+    username: string;
+    body: string;
+  } | null;
 }
 

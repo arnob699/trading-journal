@@ -13,6 +13,7 @@ import { formatSignedR, rTextClass } from "@/lib/trades/calculations";
 import { buildCalendarDayMap, getMonthGridCells } from "@/lib/calendar/aggregator";
 import { computeAnalytics, DEFAULT_FILTERS } from "@/lib/analytics/engine";
 import { evaluateDailyLimitWarnings } from "@/lib/tools/calculations";
+import { computeEffectiveLoginStreak } from "@/lib/streaks/badges";
 import {
   formatCurrency,
   formatPhaseLabel,
@@ -23,11 +24,13 @@ import { SetupRequired } from "@/components/setup-required";
 import { AppShell } from "@/components/app-shell";
 import { CountdownBadge } from "@/components/ui/countdown-badge";
 import { HomeFeedbackBanner } from "@/components/feedback/home-feedback-banner";
+import { HomeStreakBanner } from "@/components/streaks/home-streak-banner";
 import { CumulativeRChart } from "@/components/analytics/cumulative-r-chart";
 import type {
   AccountWithEstimates,
   DailyFeedback,
   DisciplineFlag,
+  LoginStreakState,
 } from "@/lib/types/database";
 
 export default async function HomePage() {
@@ -41,7 +44,7 @@ export default async function HomePage() {
   const todayDhaka = toDhakaDateString(now);
   const dhakaParts = toDhakaParts(now);
 
-  const [accountsRes, trades, fbRes, flagRes] = await Promise.all([
+  const [accountsRes, trades, fbRes, flagRes, streakRes] = await Promise.all([
     supabase.rpc("get_accounts_with_estimates"),
     fetchUserTrades(supabase, user.id, 120),
     supabase
@@ -56,11 +59,23 @@ export default async function HomePage() {
       .eq("user_id", user.id)
       .order("flag_date", { ascending: false })
       .limit(60),
+    supabase
+      .from("login_streaks")
+      .select("*")
+      .eq("user_id", user.id)
+      .maybeSingle(),
   ]);
 
   const accounts = (accountsRes.data ?? []) as AccountWithEstimates[];
   const feedbackList = (fbRes.data ?? []) as DailyFeedback[];
   const flags = (flagRes.data ?? []) as DisciplineFlag[];
+  const rawStreak = streakRes.data as LoginStreakState | null;
+  const effectiveStreak = computeEffectiveLoginStreak({
+    storedCurrentStreak: rawStreak?.current_streak ?? 0,
+    storedLongestStreak: rawStreak?.longest_streak ?? 0,
+    lastClaimedDate: rawStreak?.last_claimed_date ?? null,
+    todayDhaka,
+  });
   const summary = computeOverallSummary(accounts);
 
   const openTrades = trades.filter((t) => t.status !== "closed");
@@ -115,6 +130,15 @@ export default async function HomePage() {
         {/* Live Feedback Countdown Banner */}
         <HomeFeedbackBanner
           submittedDates={feedbackList.map((f) => f.feedback_date)}
+        />
+
+        {/* Daily Check-In Streak & Prominent Discipline Streak Strip */}
+        <HomeStreakBanner
+          todayDhaka={todayDhaka}
+          initialClaimedToday={effectiveStreak.claimedToday}
+          initialLoginCurrent={effectiveStreak.effectiveCurrentStreak}
+          initialLoginLongest={effectiveStreak.longestStreak}
+          feedbackCurrent={rawStreak?.current_feedback_streak ?? 0}
         />
 
         {/* Daily Personal Max Trades / Max Loss R Warnings (Non-Blocking) */}

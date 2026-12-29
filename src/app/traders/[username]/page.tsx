@@ -32,19 +32,37 @@ export default async function PublicTraderPage({
   }
 
   const admin = createAdminClient();
-  const overview = await sanitizePublicTraderOverview(
-    data as Record<string, unknown>,
-    async (storagePath) => {
-      const { data: signed } = await admin.storage
-        .from("trade-charts")
-        .createSignedUrl(storagePath, 120);
-      return signed?.signedUrl ?? null;
-    }
-  );
+  const [overview, { data: badgeData }] = await Promise.all([
+    sanitizePublicTraderOverview(
+      data as Record<string, unknown>,
+      async (storagePath) => {
+        const { data: signed } = await admin.storage
+          .from("trade-charts")
+          .createSignedUrl(storagePath, 120);
+        return signed?.signedUrl ?? null;
+      }
+    ),
+    supabase.rpc("get_trader_public_badges", {
+      p_user_id: String((data as { profile?: { id?: string } }).profile?.id ?? ""),
+    }),
+  ]);
 
   return (
     <AppShell profile={profile}>
-      <PublicTraderClient overview={overview} currentUserId={profile.id} />
+      <PublicTraderClient
+        overview={overview}
+        currentUserId={profile.id}
+        badgeInfo={(badgeData as {
+          active_frame_code?: string | null;
+          feedback_current_streak?: number;
+          login_current_streak?: number;
+          badges?: Array<{
+            badge_category: "login_streak" | "feedback_streak";
+            threshold_days: number;
+            badge_code: string;
+          }>;
+        } | null) ?? null}
+      />
     </AppShell>
   );
 }

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Pin, PinOff, Trash2, VolumeX } from "lucide-react";
 import { formatDhakaDisplay } from "@/lib/time/dhaka";
 
 interface DirectMsgMod {
@@ -16,9 +16,11 @@ interface DirectMsgMod {
 
 interface PublicMsgMod {
   id: string;
+  user_id: string;
   username: string;
   body: string | null;
   image_url: string | null;
+  is_pinned: boolean;
   created_at: string;
 }
 
@@ -32,11 +34,20 @@ interface ReportMod {
   created_at: string;
 }
 
+interface MutedUserMod {
+  id: string;
+  username: string;
+  public_chat_muted_until: string;
+  public_chat_mute_reason: string | null;
+}
+
 export function AdminModerationClient() {
   const [directMessages, setDirectMessages] = useState<DirectMsgMod[]>([]);
   const [publicMessages, setPublicMessages] = useState<PublicMsgMod[]>([]);
   const [reports, setReports] = useState<ReportMod[]>([]);
+  const [mutedUsers, setMutedUsers] = useState<MutedUserMod[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -46,6 +57,7 @@ export function AdminModerationClient() {
       setDirectMessages(json.directMessages ?? []);
       setPublicMessages(json.publicMessages ?? []);
       setReports(json.reports ?? []);
+      setMutedUsers(json.mutedUsers ?? []);
     }
     setLoading(false);
   };
@@ -60,14 +72,92 @@ export function AdminModerationClient() {
   ) => {
     const reason = window.prompt("Enter reason for removing this message:");
     if (!reason || !reason.trim()) return;
+    setError(null);
     const res = await fetch("/api/admin/records", {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ table, record_id: recordId, reason: reason.trim() }),
     });
-    if (res.ok) {
-      await load();
+    if (!res.ok) {
+      const json = await res.json().catch(() => ({}));
+      setError(json.error ?? "Failed to remove message.");
+      return;
     }
+    await load();
+  };
+
+  const togglePin = async (msg: PublicMsgMod) => {
+    const reason = window.prompt(
+      msg.is_pinned ? "Reason for unpinning:" : "Reason for pinning announcement:",
+      msg.is_pinned ? "Announcement ended" : "Important notice"
+    );
+    if (!reason || !reason.trim()) return;
+    setError(null);
+    const res = await fetch("/api/admin/moderation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: msg.is_pinned ? "unpin" : "pin",
+        message_id: msg.id,
+        reason: reason.trim(),
+      }),
+    });
+    if (!res.ok) {
+      const json = await res.json().catch(() => ({}));
+      setError(json.error ?? "Failed to update pin status.");
+      return;
+    }
+    await load();
+  };
+
+  const muteTrader = async (userId: string, username: string) => {
+    const hoursStr = window.prompt(
+      `Mute @${username} from public chat for how many hours? (1-720)`,
+      "24"
+    );
+    const hours = Number(hoursStr);
+    if (!hoursStr || !Number.isFinite(hours) || hours < 1 || hours > 720) return;
+    const reason = window.prompt(`Reason for muting @${username}:`);
+    if (!reason || !reason.trim()) return;
+
+    setError(null);
+    const res = await fetch("/api/admin/moderation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "mute",
+        target_user_id: userId,
+        duration_hours: hours,
+        reason: reason.trim(),
+      }),
+    });
+    if (!res.ok) {
+      const json = await res.json().catch(() => ({}));
+      setError(json.error ?? "Failed to mute user.");
+      return;
+    }
+    await load();
+  };
+
+  const unmuteTrader = async (userId: string, username: string) => {
+    const reason = window.prompt(`Reason for unmuting @${username}:`, "Mute lifted");
+    if (!reason || !reason.trim()) return;
+    setError(null);
+    const res = await fetch("/api/admin/moderation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "unmute",
+        target_user_id: userId,
+        reason: reason.trim(),
+      }),
+    });
+    if (!res.ok) {
+      const json = await res.json().catch(() => ({}));
+      setError(json.error ?? "Failed to unmute user.");
+      return;
+    }
+    await load();
   };
 
   return (
@@ -88,10 +178,49 @@ export function AdminModerationClient() {
         </p>
       </div>
 
+      {error && (
+        <div className="p-2.5 rounded-[4px] border border-[var(--loss-border)] bg-[var(--loss-bg)] text-[var(--loss)] text-xs flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
       {loading ? (
         <div className="text-xs text-[var(--muted)]">Loading moderation feed...</div>
       ) : (
         <div className="space-y-4 text-xs">
+          {/* Active Public Chat Mutes */}
+          {mutedUsers.length > 0 && (
+            <div className="border border-[var(--border)] bg-[var(--surface)] rounded-[6px] overflow-hidden">
+              <div className="px-3.5 py-2 bg-[var(--subtle)] border-b border-[var(--border-soft)] font-semibold">
+                Currently Muted in Public Chat ({mutedUsers.length})
+              </div>
+              <div className="divide-y divide-[var(--border-soft)]">
+                {mutedUsers.map((mu) => (
+                  <div key={mu.id} className="p-3 flex items-center justify-between gap-2">
+                    <div>
+                      <span className="font-medium">@{mu.username}</span>{" "}
+                      <span className="text-[var(--muted)] tabular">
+                        until {formatDhakaDisplay(mu.public_chat_muted_until)}
+                      </span>
+                      {mu.public_chat_mute_reason && (
+                        <div className="text-[var(--warn)] mt-0.5">
+                          Reason: {mu.public_chat_mute_reason}
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => unmuteTrader(mu.id, mu.username)}
+                      className="px-2.5 py-1 rounded-[4px] border border-[var(--border)] bg-[var(--subtle)] hover:bg-[var(--surface)] font-medium"
+                    >
+                      Unmute
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           {/* Reports */}
           <div className="border border-[var(--border)] bg-[var(--surface)] rounded-[6px] overflow-hidden">
             <div className="px-3.5 py-2 bg-[var(--subtle)] border-b border-[var(--border-soft)] font-semibold">
@@ -171,21 +300,53 @@ export function AdminModerationClient() {
                 publicMessages.map((m) => (
                   <div key={m.id} className="p-3 flex items-start justify-between gap-2">
                     <div className="space-y-1">
-                      <div className="font-medium">
-                        @{m.username}{" "}
+                      <div className="font-medium flex flex-wrap items-center gap-1.5">
+                        <span>@{m.username}</span>
+                        {m.is_pinned && (
+                          <span className="px-1.5 py-0.5 rounded-[3px] border border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--accent)] text-[10px]">
+                            Pinned
+                          </span>
+                        )}
                         <span className="text-[11px] text-[var(--muted)] tabular">
                           {formatDhakaDisplay(m.created_at)}
                         </span>
                       </div>
                       {m.body && <div className="text-[var(--text-2)]">{m.body}</div>}
+                      {m.image_url && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={m.image_url} alt="Public upload" className="h-20 rounded-[3px] border border-[var(--border)]" />
+                      )}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => deleteMessage("public_messages", m.id)}
-                      className="p-1 text-[var(--muted)] hover:text-[var(--text)]"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => togglePin(m)}
+                        className="p-1 text-[var(--muted)] hover:text-[var(--accent)]"
+                        title={m.is_pinned ? "Unpin announcement" : "Pin announcement"}
+                      >
+                        {m.is_pinned ? (
+                          <PinOff className="w-3.5 h-3.5" />
+                        ) : (
+                          <Pin className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => muteTrader(m.user_id, m.username)}
+                        className="p-1 text-[var(--muted)] hover:text-[var(--warn)]"
+                        title="Mute user in public chat"
+                      >
+                        <VolumeX className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteMessage("public_messages", m.id)}
+                        className="p-1 text-[var(--muted)] hover:text-[var(--loss)]"
+                        title="Delete message"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                 ))
               )}

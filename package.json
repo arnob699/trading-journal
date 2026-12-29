@@ -12,7 +12,8 @@
     "test:live": "node tests/live-db-phase1.mjs",
     "test:live:phase2": "node tests/live-db-phase2.mjs",
     "test:live:phase5": "node tests/live-db-phase5.mjs",
-    "test:live:phase6": "node tests/live-db-phase6.mjs"
+    "test:live:phase6": "node tests/live-db-phase6.mjs",
+    "test:live:phase7": "node tests/live-db-phase7.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.6.1",

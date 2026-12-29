@@ -9,9 +9,14 @@ import {
   ExternalLink,
   Flag,
   Lock,
+  ShieldCheck,
 } from "lucide-react";
 import { getMonthGridCells } from "@/lib/calendar/aggregator";
 import { formatHoldingDuration } from "@/lib/analytics/engine";
+import {
+  getFeaturedAuthorBadges,
+  getFrameBorderClass,
+} from "@/lib/streaks/badges";
 import {
   buildPublicCalendarMap,
   MASKED_PLACEHOLDER,
@@ -45,13 +50,27 @@ const MONTHS = [
   "December",
 ];
 
+export interface PublicBadgeInfo {
+  active_frame_code?: string | null;
+  feedback_current_streak?: number;
+  login_current_streak?: number;
+  badges?: Array<{
+    badge_category: "login_streak" | "feedback_streak";
+    threshold_days: number;
+    badge_code: string;
+  }>;
+}
+
 export function PublicTraderClient({
   overview,
   currentUserId,
+  badgeInfo,
 }: {
   overview: PublicTraderOverview;
   currentUserId?: string;
+  badgeInfo?: PublicBadgeInfo | null;
 }) {
+  const featuredBadges = getFeaturedAuthorBadges(badgeInfo?.badges ?? []);
   const { profile, discipline_flags, trades, shared_charts, dashboard } =
     overview;
   const nowParts = toDhakaParts(new Date());
@@ -101,9 +120,30 @@ export function PublicTraderClient({
             <span>Back to Leaderboard</span>
           </Link>
           <div className="flex flex-wrap items-center gap-2 mt-1">
-            <h1 className="text-base font-semibold text-[var(--text)]">
+            <h1
+              className={`text-base font-semibold text-[var(--text)] px-2 py-0.5 rounded-[4px] bg-[var(--subtle)] ${getFrameBorderClass(
+                badgeInfo?.active_frame_code
+              )}`}
+            >
               @{profile.username}
             </h1>
+            {featuredBadges.topDiscipline && (
+              <span
+                title={featuredBadges.topDiscipline.subtitle}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] bg-[var(--accent)] text-[var(--accent-fg)] text-[11px] font-semibold"
+              >
+                <ShieldCheck className="w-3 h-3" />
+                <span>{featuredBadges.topDiscipline.title}</span>
+              </span>
+            )}
+            {featuredBadges.topLogin && (
+              <span
+                title={featuredBadges.topLogin.subtitle}
+                className="px-2 py-0.5 rounded-[4px] border border-[var(--border)] bg-[var(--subtle)] text-[var(--text-2)] text-[11px]"
+              >
+                {featuredBadges.topLogin.title}
+              </span>
+            )}
             {profile.display_name && profile.display_name !== profile.username && (
               <span className="text-xs text-[var(--muted)]">
                 ({profile.display_name})

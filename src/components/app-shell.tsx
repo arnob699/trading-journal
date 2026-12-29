@@ -4,11 +4,13 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Award,
   BarChart2,
   Bot,
   Calendar,
   CheckSquare,
   ClipboardCheck,
+  Globe,
   Home,
   ListOrdered,
   LogOut,
@@ -27,6 +29,7 @@ import {
 } from "lucide-react";
 import { useTheme } from "@/components/theme-provider";
 import { formatDhakaDisplay } from "@/lib/time/dhaka";
+import { getFrameBorderClass } from "@/lib/streaks/badges";
 import { NotificationsBell } from "@/components/notifications-bell";
 import type { Profile, ThemePreference } from "@/lib/types/database";
 
@@ -38,7 +41,9 @@ const SIDEBAR_ITEMS = [
   { href: "/strategies", label: "Strategies", icon: CheckSquare },
   { href: "/feedback", label: "Feedback", icon: ClipboardCheck },
   { href: "/leaderboard", label: "Leaderboard", icon: Trophy },
+  { href: "/chat", label: "Public Chat", icon: Globe },
   { href: "/friends", label: "Friends & Chat", icon: MessageSquare },
+  { href: "/rewards", label: "Streaks & Badges", icon: Award },
   { href: "/tools", label: "Tools", icon: Wrench },
   { href: "/accounts", label: "Accounts", icon: Wallet },
   { href: "/settings", label: "Settings", icon: Settings },
@@ -148,7 +153,11 @@ export function AppShell({
         </div>
 
         <div className="space-y-2 pt-3 border-t border-[var(--border-soft)] text-xs">
-          <div className="px-2 py-1.5 rounded-[4px] bg-[var(--subtle)] flex items-center justify-between">
+          <div
+            className={`px-2 py-1.5 rounded-[4px] bg-[var(--subtle)] flex items-center justify-between ${getFrameBorderClass(
+              profile.active_frame_code
+            )}`}
+          >
             <div className="min-w-0">
               <div className="font-medium text-[var(--text)] truncate">
                 @{profile.username}
@@ -246,7 +255,9 @@ export function AppShell({
               </button>
             </div>
             {[
+              { href: "/chat", label: "Public Chat", icon: Globe },
               { href: "/friends", label: "Friends & Chat", icon: MessageSquare },
+              { href: "/rewards", label: "Streaks & Badges", icon: Award },
               { href: "/tools", label: "Tools & Calculators", icon: Wrench },
               { href: "/leaderboard", label: "Leaderboard & Traders", icon: Trophy },
               { href: "/analytics", label: "Analytics & Filters", icon: BarChart2 },
