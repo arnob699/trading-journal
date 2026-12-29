@@ -12,6 +12,7 @@ import { fetchUserTrades } from "@/lib/trades/server-queries";
 import { formatSignedR, rTextClass } from "@/lib/trades/calculations";
 import { buildCalendarDayMap, getMonthGridCells } from "@/lib/calendar/aggregator";
 import { computeAnalytics, DEFAULT_FILTERS } from "@/lib/analytics/engine";
+import { evaluateDailyLimitWarnings } from "@/lib/tools/calculations";
 import {
   formatCurrency,
   formatPhaseLabel,
@@ -67,10 +68,19 @@ export default async function HomePage() {
   const todaysClosedTrades = closedTrades.filter(
     (t) => t.closed_date_dhaka === todayDhaka
   );
+  const todaysOpenedCount = trades.filter(
+    (t) => t.opened_date_dhaka === todayDhaka
+  ).length;
   const todaysR = todaysClosedTrades.reduce(
     (sum, t) => sum + Number(t.net_r ?? 0),
     0
   );
+  const dailyWarnings = evaluateDailyLimitWarnings({
+    tradesOpenedToday: todaysOpenedCount,
+    closedNetRToday: todaysR,
+    maxTrades: profile.daily_max_trades,
+    maxLossR: profile.daily_max_loss_r,
+  });
 
   const warnedAccounts = accounts
     .filter((a) => !a.is_breached)
@@ -106,6 +116,33 @@ export default async function HomePage() {
         <HomeFeedbackBanner
           submittedDates={feedbackList.map((f) => f.feedback_date)}
         />
+
+        {/* Daily Personal Max Trades / Max Loss R Warnings (Non-Blocking) */}
+        {(dailyWarnings.tradesReached || dailyWarnings.lossRReached) && (
+          <div className="border border-[var(--warn-border)] bg-[var(--warn-bg)] text-[var(--warn)] rounded-[6px] p-3 text-xs space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold inline-flex items-center gap-1.5">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>Personal Daily Limit Reached</span>
+              </span>
+              <Link href="/tools" className="underline tabular">
+                Adjust Limits
+              </Link>
+            </div>
+            {dailyWarnings.tradesReached && (
+              <div className="tabular">
+                Max trades reached today: {dailyWarnings.tradesOpenedToday} /{" "}
+                {dailyWarnings.maxTrades} trades logged (Asia/Dhaka).
+              </div>
+            )}
+            {dailyWarnings.lossRReached && (
+              <div className="tabular">
+                Max daily loss R reached today: -{dailyWarnings.lostRToday.toFixed(2)}R / -
+                {dailyWarnings.maxLossR}R closed today.
+              </div>
+            )}
+          </div>
+        )}
 
         {/* 70% / 90% Limit Warnings */}
         {warnedAccounts.length > 0 && (

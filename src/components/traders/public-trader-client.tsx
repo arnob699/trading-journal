@@ -47,8 +47,10 @@ const MONTHS = [
 
 export function PublicTraderClient({
   overview,
+  currentUserId,
 }: {
   overview: PublicTraderOverview;
+  currentUserId?: string;
 }) {
   const { profile, discipline_flags, trades, shared_charts, dashboard } =
     overview;
@@ -110,6 +112,14 @@ export function PublicTraderClient({
             <span className="px-2 py-0.5 rounded-[4px] border border-[var(--border)] bg-[var(--subtle)] text-[11px] text-[var(--text-2)]">
               Self-reported
             </span>
+            {currentUserId && currentUserId !== profile.id && (
+              <Link
+                href={`/friends?user=${encodeURIComponent(profile.username)}`}
+                className="px-2 py-0.5 rounded-[4px] border border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--accent)] text-[11px] font-medium hover:opacity-90"
+              >
+                Friend / Message
+              </Link>
+            )}
           </div>
           <p className="text-xs text-[var(--muted)] tabular mt-0.5">
             Member since {profile.registered_date_dhaka} ·{" "}

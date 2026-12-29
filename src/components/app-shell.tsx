@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   BarChart2,
+  Bot,
   Calendar,
   CheckSquare,
   ClipboardCheck,
@@ -12,6 +13,7 @@ import {
   ListOrdered,
   LogOut,
   Menu,
+  MessageSquare,
   Monitor,
   Moon,
   Plus,
@@ -20,6 +22,7 @@ import {
   Sun,
   Trophy,
   Wallet,
+  Wrench,
   X,
 } from "lucide-react";
 import { useTheme } from "@/components/theme-provider";
@@ -35,6 +38,8 @@ const SIDEBAR_ITEMS = [
   { href: "/strategies", label: "Strategies", icon: CheckSquare },
   { href: "/feedback", label: "Feedback", icon: ClipboardCheck },
   { href: "/leaderboard", label: "Leaderboard", icon: Trophy },
+  { href: "/friends", label: "Friends & Chat", icon: MessageSquare },
+  { href: "/tools", label: "Tools", icon: Wrench },
   { href: "/accounts", label: "Accounts", icon: Wallet },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
@@ -116,6 +121,29 @@ export function AppShell({
                 </Link>
               );
             })}
+            {profile.role === "admin" && (
+              <Link
+                href="/admin"
+                className={`flex items-center gap-2.5 px-2.5 py-2 rounded-[4px] text-xs font-medium transition-colors ${
+                  isActive("/admin")
+                    ? "bg-[var(--accent-tint)] text-[var(--accent)] border border-[var(--accent-border)]"
+                    : "text-[var(--text-2)] hover:bg-[var(--subtle)] border border-transparent"
+                }`}
+              >
+                <Shield className="w-4 h-4 shrink-0" />
+                <span>Admin Panel</span>
+              </Link>
+            )}
+            <div
+              aria-disabled="true"
+              className="flex items-center gap-2.5 px-2.5 py-2 rounded-[4px] text-xs font-medium text-[var(--muted)] border border-transparent cursor-not-allowed select-none"
+            >
+              <Bot className="w-4 h-4 shrink-0" />
+              <span>AI Assistant</span>
+              <span className="ml-auto px-1.5 py-0.5 rounded-[3px] border border-[var(--border)] bg-[var(--subtle)] text-[10px]">
+                Coming Soon
+              </span>
+            </div>
           </nav>
         </div>
 
@@ -218,12 +246,17 @@ export function AppShell({
               </button>
             </div>
             {[
+              { href: "/friends", label: "Friends & Chat", icon: MessageSquare },
+              { href: "/tools", label: "Tools & Calculators", icon: Wrench },
               { href: "/leaderboard", label: "Leaderboard & Traders", icon: Trophy },
               { href: "/analytics", label: "Analytics & Filters", icon: BarChart2 },
               { href: "/feedback", label: "Daily Feedback & Discipline", icon: ClipboardCheck },
               { href: "/strategies", label: "Strategy Library", icon: CheckSquare },
               { href: "/accounts", label: "Accounts & Prop Firms", icon: Wallet },
               { href: "/settings", label: "Settings", icon: Settings },
+              ...(profile.role === "admin"
+                ? [{ href: "/admin", label: "Admin Panel", icon: Shield }]
+                : []),
             ].map(({ href, label, icon: Icon }) => (
               <Link
                 key={href}
@@ -235,6 +268,18 @@ export function AppShell({
                 <span>{label}</span>
               </Link>
             ))}
+            <div
+              aria-disabled="true"
+              className="flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-[4px] border border-[var(--border-soft)] bg-[var(--subtle)]/50 text-[var(--muted)] cursor-not-allowed select-none"
+            >
+              <span className="inline-flex items-center gap-2.5">
+                <Bot className="w-4 h-4" />
+                <span>AI Assistant</span>
+              </span>
+              <span className="px-1.5 py-0.5 rounded-[3px] border border-[var(--border)] bg-[var(--surface)] text-[10px]">
+                Coming Soon
+              </span>
+            </div>
             <button
               type="button"
               onClick={handleSignOut}

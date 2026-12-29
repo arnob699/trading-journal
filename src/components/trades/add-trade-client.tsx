@@ -21,6 +21,7 @@ import {
   toDhakaDateTimeInput,
 } from "@/lib/trades/calculations";
 import { formatCurrency } from "@/lib/format";
+import { evaluateDailyLimitWarnings } from "@/lib/tools/calculations";
 import type {
   AccountWithEstimates,
   Profile,
@@ -54,13 +55,27 @@ export function AddTradeClient({
   strategies,
   initialDraft,
   recentAssets,
+  todaysOpenedCount = 0,
+  todaysClosedR = 0,
 }: {
   profile: Profile;
   accounts: AccountWithEstimates[];
   strategies: StrategyWithVersions[];
   initialDraft: TradeDraft | null;
   recentAssets: string[];
+  todaysOpenedCount?: number;
+  todaysClosedR?: number;
 }) {
+  const dailyWarnings = useMemo(
+    () =>
+      evaluateDailyLimitWarnings({
+        tradesOpenedToday: todaysOpenedCount,
+        closedNetRToday: todaysClosedR,
+        maxTrades: profile.daily_max_trades,
+        maxLossR: profile.daily_max_loss_r,
+      }),
+    [todaysOpenedCount, todaysClosedR, profile.daily_max_trades, profile.daily_max_loss_r]
+  );
   const router = useRouter();
   const activeStrategies = useMemo(
     () => strategies.filter((s) => !s.is_archived && s.current_version),
@@ -614,6 +629,32 @@ export function AddTradeClient({
           <span>{entryLockPreview}</span>
         </span>
       </div>
+
+      {(dailyWarnings.tradesReached || dailyWarnings.lossRReached) && (
+        <div className="p-3 rounded-[4px] border border-[var(--warn-border)] bg-[var(--warn-bg)] text-[var(--warn)] text-xs space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold inline-flex items-center gap-1.5">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>Daily Limit Warning (Trade Logging Still Allowed)</span>
+            </span>
+            <Link href="/tools" className="underline text-[11px]">
+              Edit Limits
+            </Link>
+          </div>
+          {dailyWarnings.tradesReached && (
+            <div className="tabular">
+              Daily max trades reached: {dailyWarnings.tradesOpenedToday} /{" "}
+              {dailyWarnings.maxTrades} trades opened today. You can still log this trade if it already happened.
+            </div>
+          )}
+          {dailyWarnings.lossRReached && (
+            <div className="tabular">
+              Daily max loss R reached: -{dailyWarnings.lostRToday.toFixed(2)}R / -
+              {dailyWarnings.maxLossR}R closed today. You can still log this trade if it already happened.
+            </div>
+          )}
+        </div>
+      )}
 
       {error && (
         <div className="p-3 rounded-[4px] border border-[var(--warn-border)] bg-[var(--warn-bg)] text-[var(--warn)] text-xs flex items-start gap-2">

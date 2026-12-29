@@ -7,6 +7,7 @@ import {
   ArrowDownUp,
   ExternalLink,
   Plus,
+  Shield,
   X,
 } from "lucide-react";
 import { formatCurrency } from "@/lib/format";
@@ -252,6 +253,15 @@ export function TradesManager({
                     <span className="px-1.5 py-0.5 rounded-[3px] border border-[var(--border)] bg-[var(--subtle)] text-[11px] capitalize">
                       {selectedTrade.status.replace("_", " ")}
                     </span>
+                    {selectedTrade.edited_by_admin && (
+                      <span
+                        title={selectedTrade.admin_edit_reason ?? "Edited by Admin"}
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[3px] border border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--accent)] text-[11px] font-medium"
+                      >
+                        <Shield className="w-3 h-3" />
+                        <span>Edited by Admin</span>
+                      </span>
+                    )}
                   </div>
                   <div className="text-[11px] text-[var(--muted)] mt-0.5">
                     Opened {formatDhakaDisplay(selectedTrade.opened_at)}

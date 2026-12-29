@@ -10,6 +10,7 @@ import {
   Edit3,
   Lock,
   Plus,
+  Shield,
   Trash2,
 } from "lucide-react";
 import { formatCurrency, formatSignedCurrency, pnlTextClass } from "@/lib/format";
@@ -445,6 +446,18 @@ export function TradeDetailClient({
             <span className="px-2 py-0.5 rounded-[4px] border border-[var(--border)] bg-[var(--subtle)] text-xs capitalize">
               {trade.status.replace("_", " ")}
             </span>
+            {trade.edited_by_admin && (
+              <span
+                title={trade.admin_edit_reason ?? "Edited by Admin"}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] border border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--accent)] text-xs font-medium"
+              >
+                <Shield className="w-3 h-3" />
+                <span>
+                  Edited by Admin
+                  {trade.admin_edit_reason ? ` (${trade.admin_edit_reason})` : ""}
+                </span>
+              </span>
+            )}
             {trade.status !== "open" && (
               <span className={`text-sm font-semibold tabular ${rTextClass(trade.net_r)}`}>
                 {formatSignedR(trade.net_r)}

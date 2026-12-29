@@ -11,11 +11,14 @@
     "test": "vitest run",
     "test:live": "node tests/live-db-phase1.mjs",
     "test:live:phase2": "node tests/live-db-phase2.mjs",
-    "test:live:phase5": "node tests/live-db-phase5.mjs"
+    "test:live:phase5": "node tests/live-db-phase5.mjs",
+    "test:live:phase6": "node tests/live-db-phase6.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.6.1",
     "@supabase/supabase-js": "^2.49.4",
+    "exceljs": "^4.4.0",
+    "jszip": "^3.10.2",
     "lucide-react": "^0.511.0",
     "next": "^15.3.3",
     "react": "^19.1.0",

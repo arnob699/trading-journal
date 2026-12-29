@@ -44,7 +44,7 @@ export default async function PublicTraderPage({
 
   return (
     <AppShell profile={profile}>
-      <PublicTraderClient overview={overview} />
+      <PublicTraderClient overview={overview} currentUserId={profile.id} />
     </AppShell>
   );
 }
