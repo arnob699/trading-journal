@@ -253,16 +253,16 @@ GRANT EXECUTE ON FUNCTION public.run_discipline_flag_job(timestamptz) TO service
 -- ============================================================
 -- 4. Optional pg_cron Schedule Registration (if pg_cron extension is enabled)
 -- ============================================================
-DO $$
+DO $cron$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'cron') THEN
     -- 23:00 Asia/Dhaka = 17:00 UTC
-    PERFORM cron.schedule('feedback-reminder-2300-bst', '0 17 * * *', $$SELECT public.run_daily_feedback_reminders('23_00', now());$$);
+    PERFORM cron.schedule('feedback-reminder-2300-bst', '0 17 * * *', $sql$SELECT public.run_daily_feedback_reminders('23_00', now());$sql$);
     -- 01:30 Asia/Dhaka = 19:30 UTC
-    PERFORM cron.schedule('feedback-reminder-0130-bst', '30 19 * * *', $$SELECT public.run_daily_feedback_reminders('01_30', now());$$);
+    PERFORM cron.schedule('feedback-reminder-0130-bst', '30 19 * * *', $sql$SELECT public.run_daily_feedback_reminders('01_30', now());$sql$);
     -- 02:01 Asia/Dhaka = 20:01 UTC
-    PERFORM cron.schedule('discipline-flags-0201-bst', '1 20 * * *', $$SELECT public.run_discipline_flag_job(now());$$);
+    PERFORM cron.schedule('discipline-flags-0201-bst', '1 20 * * *', $sql$SELECT public.run_discipline_flag_job(now());$sql$);
   END IF;
 EXCEPTION WHEN OTHERS THEN
   NULL;
-END $$;
+END $cron$;

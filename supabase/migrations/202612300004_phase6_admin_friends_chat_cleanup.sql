@@ -449,11 +449,11 @@ GRANT EXECUTE ON FUNCTION public.admin_edit_trade_record(uuid, uuid, text, text,
 GRANT EXECUTE ON FUNCTION public.admin_delete_record(uuid, text, uuid, text) TO service_role;
 
 -- Optional hourly pg_cron registration for expired chat rows
-DO $$
+DO $cron$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'cron') THEN
-    PERFORM cron.schedule('chat-cleanup-hourly', '0 * * * *', $$SELECT public.run_chat_cleanup_job(now());$$);
+    PERFORM cron.schedule('chat-cleanup-hourly', '0 * * * *', $sql$SELECT public.run_chat_cleanup_job(now());$sql$);
   END IF;
 EXCEPTION WHEN OTHERS THEN
   NULL;
-END $$;
+END $cron$;
