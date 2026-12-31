@@ -601,7 +601,20 @@ export function AddTradeClient({
 
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json?.trade?.id) {
-        showFormError(json?.error || `Failed to save trade (${res.status})`);
+        const errMsg = String(json?.error || `Failed to save trade (${res.status})`);
+        const lower = errMsg.toLowerCase();
+        const targetTab: "open" | "close" | undefined =
+          lower.includes("closing") || lower.includes("exit")
+            ? "close"
+            : lower.includes("opening") ||
+              lower.includes("entry") ||
+              lower.includes("account") ||
+              lower.includes("strategy") ||
+              lower.includes("stop loss") ||
+              lower.includes("take profit")
+            ? "open"
+            : undefined;
+        showFormError(errMsg, targetTab);
         setSaving(false);
         return;
       }
@@ -1366,10 +1379,27 @@ export function AddTradeClient({
       {error && (
         <div
           ref={submitErrorRef}
-          className="p-3 rounded-[4px] border border-[var(--loss-border)] bg-[var(--loss-bg)] text-[var(--loss)] text-xs flex items-start gap-2"
+          className="p-3 rounded-[4px] border border-[var(--loss-border)] bg-[var(--loss-bg)] text-[var(--loss)] text-xs flex flex-wrap items-center justify-between gap-2"
         >
-          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-          <span>{error}</span>
+          <span className="flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{error}</span>
+          </span>
+          {(error.toLowerCase().includes("future") ||
+            error.toLowerCase().includes("lock")) && (
+            <button
+              type="button"
+              onClick={() => {
+                const nowVal = getServerNowDhakaInput();
+                setOpenedAtLocal(nowVal);
+                setClosedAtLocal(nowVal);
+                setError(null);
+              }}
+              className="px-2.5 py-1 rounded-[4px] border border-[var(--loss-border)] bg-[var(--surface)] text-[var(--text)] font-medium hover:bg-[var(--subtle)]"
+            >
+              Reset Times to Now
+            </button>
+          )}
         </div>
       )}
 
@@ -1382,7 +1412,13 @@ export function AddTradeClient({
           {stepTab === "open" && (
             <button
               type="button"
-              onClick={() => setStepTab("close")}
+              onClick={() => {
+                setIncludeCloseNow(true);
+                if (closedAtLocal < openedAtLocal) {
+                  setClosedAtLocal(getServerNowDhakaInput());
+                }
+                setStepTab("close");
+              }}
               className="px-3 py-2 rounded-[4px] border border-[var(--border)] bg-[var(--surface)] text-[var(--text-2)] font-medium"
             >
               Add Close Details →
