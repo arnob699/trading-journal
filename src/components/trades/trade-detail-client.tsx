@@ -46,12 +46,18 @@ export function TradeDetailClient({
   initialTrade,
   accounts,
   strategies,
+  serverNowIso,
 }: {
   initialTrade: TradeWithDetails;
   accounts: AccountWithEstimates[];
   strategies: StrategyWithVersions[];
+  serverNowIso?: string;
 }) {
   const router = useRouter();
+  const [mountMs] = useState<number>(() => Date.now());
+  const clockOffsetMs = serverNowIso ? Date.parse(serverNowIso) - mountMs : 0;
+  const getServerNowDhakaInput = () =>
+    toDhakaDateTimeInput(new Date(Date.now() + clockOffsetMs));
   const [trade, setTrade] = useState<TradeWithDetails>(initialTrade);
   const [nowTick, setNowTick] = useState<Date>(() => new Date());
   const [error, setError] = useState<string | null>(null);
@@ -94,7 +100,7 @@ export function TradeDetailClient({
   const [closedAtLocal, setClosedAtLocal] = useState(
     trade.closed_at
       ? toDhakaDateTimeInput(trade.closed_at)
-      : toDhakaDateTimeInput()
+      : toDhakaDateTimeInput(serverNowIso ? new Date(serverNowIso) : new Date())
   );
   const [exitPrice, setExitPrice] = useState(
     trade.exit_price !== null ? String(trade.exit_price) : ""
@@ -204,13 +210,38 @@ export function TradeDetailClient({
   const handleFullClose = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    if (!closedAtLocal) {
+      setError("Enter a valid closing time.");
+      return;
+    }
+    const parsedClosedIso = dhakaDateTimeInputToIso(closedAtLocal);
+    if (Number.isNaN(new Date(parsedClosedIso).getTime())) {
+      setError("Enter a valid closing time.");
+      return;
+    }
+    const parsedExit = Number(exitPrice);
+    if (!Number.isFinite(parsedExit) || parsedExit <= 0) {
+      setError("Enter a valid exit price.");
+      return;
+    }
+
+    const targetAccounts =
+      trade.partial_closes.length > 0
+        ? trade.trade_accounts.filter((ta) => Number(ta.remaining_lot_size) > 0)
+        : trade.trade_accounts;
+
+    for (const ta of targetAccounts) {
+      const raw = closePnls[ta.id];
+      const val = Number(raw);
+      if (raw === undefined || String(raw).trim() === "" || !Number.isFinite(val)) {
+        setError(`Enter net P&L for ${ta.account?.nickname ?? "every account"}.`);
+        return;
+      }
+    }
+
     setBusy(true);
     try {
-      const targetAccounts =
-        trade.partial_closes.length > 0
-          ? trade.trade_accounts.filter((ta) => Number(ta.remaining_lot_size) > 0)
-          : trade.trade_accounts;
-
       const accountPnls = targetAccounts.map((ta) => ({
         trade_account_id: ta.id,
         net_pnl_amount: Number(closePnls[ta.id]),
@@ -221,16 +252,16 @@ export function TradeDetailClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "close_full",
-          closed_at: dhakaDateTimeInputToIso(closedAtLocal),
-          exit_price: Number(exitPrice),
+          closed_at: parsedClosedIso,
+          exit_price: parsedExit,
           mistake_tags: mistakeTags,
           exit_notes: exitNotes.trim() || null,
           account_pnls: accountPnls,
         }),
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(json.error || "Failed to save close details");
+        setError(json.error || `Failed to save close details (${res.status})`);
         setBusy(false);
         return;
       }
@@ -1042,6 +1073,7 @@ export function TradeDetailClient({
       {(hasRemainingLots || (trade.status === "closed" && closeEditable && trade.partial_closes.length === 0)) && (
         <form
           onSubmit={handleFullClose}
+          noValidate
           className="border border-[var(--border)] bg-[var(--surface)] rounded-[6px] p-4 space-y-3 text-xs tabular"
         >
           <div className="font-semibold text-[var(--text)] border-b border-[var(--border-soft)] pb-2">
@@ -1058,7 +1090,7 @@ export function TradeDetailClient({
                 <label className="text-[var(--muted)]">Closing Time (BST) *</label>
                 <button
                   type="button"
-                  onClick={() => setClosedAtLocal(toDhakaDateTimeInput())}
+                  onClick={() => setClosedAtLocal(getServerNowDhakaInput())}
                   className="text-[11px] text-[var(--accent)] hover:underline"
                 >
                   Now
@@ -1105,7 +1137,7 @@ export function TradeDetailClient({
                 </span>
                 <input
                   type="number"
-                  step="0.01"
+                  step="any"
                   required
                   value={closePnls[ta.id] ?? ""}
                   onChange={(e) =>
@@ -1154,6 +1186,13 @@ export function TradeDetailClient({
               className="w-full px-2.5 py-1.5 rounded-[4px] border border-[var(--border)] bg-[var(--surface)]"
             />
           </div>
+
+          {error && (
+            <div className="p-2.5 rounded-[4px] border border-[var(--loss-border)] bg-[var(--loss-bg)] text-[var(--loss)] flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{error}</span>
+            </div>
+          )}
 
           <div className="flex justify-end">
             <button

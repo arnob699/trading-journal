@@ -62,6 +62,7 @@ export default async function AddTradePage() {
         recentAssets={recentAssets}
         todaysOpenedCount={todaysOpenedCount}
         todaysClosedR={todaysClosedR}
+        serverNowIso={new Date().toISOString()}
       />
     </AppShell>
   );

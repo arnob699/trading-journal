@@ -251,4 +251,113 @@ describe("Phase 2 server edit lock & breach enforcement", () => {
     });
     expect(delRes.status).toBe(423);
   });
+
+  it("saves a closed trade via immediate_close in POST /api/trades", async () => {
+    const accId = "11111111-1111-4111-8111-111111111111";
+    const tradeId = "22222222-2222-4222-8222-222222222222";
+    const tradeUpdateSpy = vi.fn(() => ({
+      eq: async () => ({ error: null }),
+    }));
+    const taInsertSpy = vi.fn(async () => ({ error: null }));
+
+    mockSupabaseFrom.mockImplementation((table: string) => {
+      if (table === "accounts") {
+        return {
+          select: () => ({
+            eq: () => ({
+              in: async () => ({
+                data: [
+                  {
+                    id: accId,
+                    nickname: "Main Acc",
+                    size: 10000,
+                    usd_conversion_rate: 1,
+                    max_risk_per_trade: 2,
+                    is_breached: false,
+                    breached_at: null,
+                  },
+                ],
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === "trades") {
+        return {
+          insert: () => ({
+            select: () => ({
+              single: async () => ({
+                data: { id: tradeId, status: "open" },
+                error: null,
+              }),
+            }),
+          }),
+          update: tradeUpdateSpy,
+        };
+      }
+      if (table === "trade_accounts") {
+        return { insert: taInsertSpy };
+      }
+      if (table === "profiles") {
+        return { update: () => ({ eq: async () => ({ error: null }) }) };
+      }
+      if (table === "trade_drafts") {
+        return {
+          delete: () => ({
+            eq: () => ({
+              is: async () => ({ error: null }),
+            }),
+          }),
+        };
+      }
+      return {};
+    });
+
+    mockFetchSingleTrade.mockResolvedValue({
+      id: tradeId,
+      status: "closed",
+      net_r: 2.0,
+      result: "win",
+    });
+
+    const closeIso = new Date(Date.now() - 1000).toISOString();
+    const req = new Request("http://localhost/api/trades", {
+      method: "POST",
+      body: JSON.stringify({
+        asset: "XAUUSD",
+        direction: "buy",
+        opened_at: recentOpenIso,
+        entry_price: 2640,
+        accounts: [{ account_id: accId, lot_size: 0.5, initial_risk_amount: 100 }],
+        immediate_close: {
+          closed_at: closeIso,
+          exit_price: 2660,
+          mistake_tags: [],
+          exit_notes: "Target hit",
+          account_pnls: [{ account_id: accId, net_pnl_amount: 200 }],
+        },
+      }),
+    });
+
+    const res = await createTradePost(req);
+    const json = await res.json();
+    expect(res.status).toBe(201);
+    expect(json.trade.id).toBe(tradeId);
+    expect(json.trade.status).toBe("closed");
+    expect(taInsertSpy).toHaveBeenCalledWith([
+      expect.objectContaining({
+        trade_id: tradeId,
+        account_id: accId,
+        net_pnl_amount: 200,
+        status: "closed",
+      }),
+    ]);
+    expect(tradeUpdateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        exit_price: 2660,
+        status: "closed",
+      })
+    );
+  });
 });

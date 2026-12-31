@@ -40,6 +40,7 @@ export default async function TradeDetailPage({
         initialTrade={trade}
         accounts={(accountsRes.data ?? []) as AccountWithEstimates[]}
         strategies={strategies}
+        serverNowIso={new Date().toISOString()}
       />
     </AppShell>
   );

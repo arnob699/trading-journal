@@ -57,6 +57,7 @@ export function AddTradeClient({
   recentAssets,
   todaysOpenedCount = 0,
   todaysClosedR = 0,
+  serverNowIso,
 }: {
   profile: Profile;
   accounts: AccountWithEstimates[];
@@ -65,7 +66,15 @@ export function AddTradeClient({
   recentAssets: string[];
   todaysOpenedCount?: number;
   todaysClosedR?: number;
+  serverNowIso?: string;
 }) {
+  const [mountMs] = useState<number>(() => Date.now());
+  const clockOffsetMs = serverNowIso ? Date.parse(serverNowIso) - mountMs : 0;
+  const getServerNowDhakaInput = () =>
+    toDhakaDateTimeInput(new Date(Date.now() + clockOffsetMs));
+  const initialServerDhakaInput = toDhakaDateTimeInput(
+    serverNowIso ? new Date(serverNowIso) : new Date()
+  );
   const dailyWarnings = useMemo(
     () =>
       evaluateDailyLimitWarnings({
@@ -114,11 +123,16 @@ export function AddTradeClient({
   const draftData = (initialDraft?.payload ?? null) as Record<string, unknown> | null;
 
   const [stepTab, setStepTab] = useState<"open" | "close">("open");
-  const [selectedAccountIds, setSelectedAccountIds] = useState<string[]>(() =>
-    Array.isArray(draftData?.selectedAccountIds)
-      ? (draftData.selectedAccountIds as string[])
-      : defaultSelectedAccounts
-  );
+  const [selectedAccountIds, setSelectedAccountIds] = useState<string[]>(() => {
+    const validIds = new Set(accounts.map((a) => a.id));
+    if (Array.isArray(draftData?.selectedAccountIds)) {
+      const filtered = (draftData.selectedAccountIds as string[]).filter((id) =>
+        validIds.has(id)
+      );
+      if (filtered.length > 0) return filtered;
+    }
+    return defaultSelectedAccounts;
+  });
   const [allocations, setAllocations] = useState<
     Record<string, AccountAllocationState>
   >(() => {
@@ -142,7 +156,7 @@ export function AddTradeClient({
   const [openedAtLocal, setOpenedAtLocal] = useState<string>(
     typeof draftData?.openedAtLocal === "string"
       ? draftData.openedAtLocal
-      : toDhakaDateTimeInput()
+      : initialServerDhakaInput
   );
 
   const [selectedStrategyId, setSelectedStrategyId] = useState<string>(() => {
@@ -201,7 +215,7 @@ export function AddTradeClient({
   const [closedAtLocal, setClosedAtLocal] = useState<string>(
     typeof draftData?.closedAtLocal === "string"
       ? draftData.closedAtLocal
-      : toDhakaDateTimeInput()
+      : initialServerDhakaInput
   );
   const [exitPrice, setExitPrice] = useState<string>(
     typeof draftData?.exitPrice === "string" ? draftData.exitPrice : ""
@@ -225,6 +239,7 @@ export function AddTradeClient({
   );
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const submitErrorRef = useRef<HTMLDivElement | null>(null);
 
   // Debounced DB + localStorage autosave
   const skipFirstAutosave = useRef(true);
@@ -350,8 +365,8 @@ export function AddTradeClient({
     setExitNotes("");
     setCloseCharts([]);
     setAllocations({});
-    setOpenedAtLocal(toDhakaDateTimeInput());
-    setClosedAtLocal(toDhakaDateTimeInput());
+    setOpenedAtLocal(getServerNowDhakaInput());
+    setClosedAtLocal(getServerNowDhakaInput());
     setDraftSavedAt(null);
     try {
       localStorage.removeItem("ledger_open_trade_draft");
@@ -420,20 +435,60 @@ export function AddTradeClient({
     return Array.from(merged).slice(0, 7);
   }, [profile.last_asset, recentAssets]);
 
+  const showFormError = (msg: string, tab?: "open" | "close") => {
+    setError(msg);
+    if (tab) setStepTab(tab);
+    setTimeout(() => {
+      submitErrorRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+      });
+    }, 30);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
     if (selectedAccountIds.length === 0) {
-      setError("Select at least one account.");
+      showFormError("Select at least one account.", "open");
       return;
     }
 
-    const parsedOpenedIso = dhakaDateTimeInputToIso(openedAtLocal);
-    const parsedEntry = Number(entryPrice);
-    if (!parsedEntry || parsedEntry <= 0) {
-      setError("Enter a valid entry price.");
+    if (!asset.trim()) {
+      showFormError("Enter an asset symbol (e.g. XAUUSD).", "open");
       return;
+    }
+
+    if (!openedAtLocal) {
+      showFormError("Enter a valid opening time.", "open");
+      return;
+    }
+    const parsedOpenedIso = dhakaDateTimeInputToIso(openedAtLocal);
+    if (Number.isNaN(new Date(parsedOpenedIso).getTime())) {
+      showFormError("Enter a valid opening time.", "open");
+      return;
+    }
+
+    const parsedEntry = Number(entryPrice);
+    if (!Number.isFinite(parsedEntry) || parsedEntry <= 0) {
+      showFormError("Enter a valid entry price.", "open");
+      return;
+    }
+
+    if (stopLoss.trim()) {
+      const sl = Number(stopLoss);
+      if (!Number.isFinite(sl) || sl <= 0) {
+        showFormError("Stop loss must be greater than 0 (or leave blank).", "open");
+        return;
+      }
+    }
+    if (takeProfit.trim()) {
+      const tp = Number(takeProfit);
+      if (!Number.isFinite(tp) || tp <= 0) {
+        showFormError("Take profit must be greater than 0 (or leave blank).", "open");
+        return;
+      }
     }
 
     const accountPayload: Array<{
@@ -447,9 +502,10 @@ export function AddTradeClient({
       const lot = Number(alloc?.lotSize);
       const risk = Number(alloc?.riskAmount);
       const acc = accountMap.get(accId);
-      if (!lot || lot <= 0 || !risk || risk <= 0) {
-        setError(
-          `Enter lot size and risk amount for ${acc?.nickname ?? "every selected account"}.`
+      if (!Number.isFinite(lot) || lot <= 0 || !Number.isFinite(risk) || risk <= 0) {
+        showFormError(
+          `Enter lot size and risk amount for ${acc?.nickname ?? "every selected account"}.`,
+          "open"
         );
         return;
       }
@@ -462,23 +518,38 @@ export function AddTradeClient({
 
     let immediateClosePayload = null;
     if (includeCloseNow) {
-      const parsedClosedIso = dhakaDateTimeInputToIso(closedAtLocal);
-      const parsedExit = Number(exitPrice);
-      if (!parsedExit || parsedExit <= 0) {
-        setError("Enter a valid exit price for the Close step.");
-        setStepTab("close");
+      if (!closedAtLocal) {
+        showFormError("Enter a valid closing time for the Close step.", "close");
         return;
       }
+      const parsedClosedIso = dhakaDateTimeInputToIso(closedAtLocal);
+      const closedMs = new Date(parsedClosedIso).getTime();
+      const openedMs = new Date(parsedOpenedIso).getTime();
+      if (Number.isNaN(closedMs)) {
+        showFormError("Enter a valid closing time for the Close step.", "close");
+        return;
+      }
+      if (closedMs < openedMs) {
+        showFormError("Closing time cannot be before opening time.", "close");
+        return;
+      }
+
+      const parsedExit = Number(exitPrice);
+      if (!Number.isFinite(parsedExit) || parsedExit <= 0) {
+        showFormError("Enter a valid exit price for the Close step.", "close");
+        return;
+      }
+
       const pnls = [];
       for (const accId of selectedAccountIds) {
         const raw = allocations[accId]?.netPnlAmount;
         const val = Number(raw);
-        if (raw === undefined || raw === "" || !Number.isFinite(val)) {
+        if (raw === undefined || String(raw).trim() === "" || !Number.isFinite(val)) {
           const acc = accountMap.get(accId);
-          setError(
-            `Enter net profit or loss for ${acc?.nickname ?? "every selected account"}.`
+          showFormError(
+            `Enter net profit or loss for ${acc?.nickname ?? "every selected account"}.`,
+            "close"
           );
-          setStepTab("close");
           return;
         }
         pnls.push({ account_id: accId, net_pnl_amount: val });
@@ -528,9 +599,9 @@ export function AddTradeClient({
         }),
       });
 
-      const json = await res.json();
-      if (!res.ok) {
-        setError(json.error || "Failed to save trade");
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json?.trade?.id) {
+        showFormError(json?.error || `Failed to save trade (${res.status})`);
         setSaving(false);
         return;
       }
@@ -544,7 +615,7 @@ export function AddTradeClient({
       router.push(`/trades/${json.trade.id}`);
       router.refresh();
     } catch {
-      setError("Network error while saving trade.");
+      showFormError("Network error while saving trade.");
       setSaving(false);
     }
   };
@@ -569,7 +640,7 @@ export function AddTradeClient({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4 max-w-3xl">
+    <form onSubmit={handleSubmit} noValidate className="space-y-4 max-w-3xl">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-base font-semibold text-[var(--text)]">
@@ -764,7 +835,7 @@ export function AddTradeClient({
                   </label>
                   <button
                     type="button"
-                    onClick={() => setOpenedAtLocal(toDhakaDateTimeInput())}
+                    onClick={() => setOpenedAtLocal(getServerNowDhakaInput())}
                     className="text-[11px] text-[var(--accent)] hover:underline"
                   >
                     Now
@@ -892,8 +963,8 @@ export function AddTradeClient({
                           </label>
                           <input
                             type="number"
-                            step="0.01"
-                            min="0.01"
+                            step="any"
+                            min="0.0001"
                             required
                             value={alloc.lotSize}
                             onChange={(e) =>
@@ -909,8 +980,8 @@ export function AddTradeClient({
                           </label>
                           <input
                             type="number"
-                            step="0.01"
-                            min="0.01"
+                            step="any"
+                            min="0.0001"
                             required
                             value={alloc.riskAmount}
                             onChange={(e) =>
@@ -1127,7 +1198,12 @@ export function AddTradeClient({
             </div>
             <button
               type="button"
-              onClick={() => setIncludeCloseNow((v) => !v)}
+              onClick={() => {
+                if (!includeCloseNow && closedAtLocal < openedAtLocal) {
+                  setClosedAtLocal(getServerNowDhakaInput());
+                }
+                setIncludeCloseNow((v) => !v);
+              }}
               className={`px-3 py-1.5 rounded-[4px] border font-medium ${
                 includeCloseNow
                   ? "border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--accent)]"
@@ -1148,7 +1224,7 @@ export function AddTradeClient({
                     </label>
                     <button
                       type="button"
-                      onClick={() => setClosedAtLocal(toDhakaDateTimeInput())}
+                      onClick={() => setClosedAtLocal(getServerNowDhakaInput())}
                       className="text-[11px] text-[var(--accent)] hover:underline"
                     >
                       Now
@@ -1204,7 +1280,7 @@ export function AddTradeClient({
                         </span>
                         <input
                           type="number"
-                          step="0.01"
+                          step="any"
                           required
                           value={allocations[accId]?.netPnlAmount ?? ""}
                           onChange={(e) =>
@@ -1283,6 +1359,17 @@ export function AddTradeClient({
               />
             </>
           )}
+        </div>
+      )}
+
+      {/* Inline Error Near Submit Action */}
+      {error && (
+        <div
+          ref={submitErrorRef}
+          className="p-3 rounded-[4px] border border-[var(--loss-border)] bg-[var(--loss-bg)] text-[var(--loss)] text-xs flex items-start gap-2"
+        >
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>{error}</span>
         </div>
       )}
 
